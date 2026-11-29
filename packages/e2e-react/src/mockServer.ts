@@ -122,18 +122,29 @@ Object.assign(window.WebSocket, OriginalWebSocket);
 // Intercept Fetch for REST APIs
 const originalFetch = window.fetch.bind(window);
 
-let mockMessages = [
-  {
-    _id: "welcome-msg-1",
-    rid: "GENERAL",
-    msg: "Welcome to EmbeddedChat! You are logged in as test_acc.",
-    ts: new Date().toISOString(),
-    u: {
-      _id: MOCK_USER._id,
-      username: MOCK_USER.username,
-      name: MOCK_USER.name,
+const buildMockMessage = (id: string, text: string) => ({
+  _id: id,
+  rid: "GENERAL",
+  msg: text,
+  md: [
+    {
+      type: "PARAGRAPH",
+      value: [{ type: "PLAIN_TEXT", value: text }],
     },
+  ],
+  ts: new Date().toISOString(),
+  u: {
+    _id: MOCK_USER._id,
+    username: MOCK_USER.username,
+    name: MOCK_USER.name,
   },
+});
+
+let mockMessages = [
+  buildMockMessage(
+    "welcome-msg-1",
+    "Welcome to EmbeddedChat! You are logged in as test_acc."
+  ),
 ];
 
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -211,17 +222,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       // ignore parse error
     }
 
-    const newMsg = {
-      _id: "msg-" + Date.now(),
-      rid: "GENERAL",
-      msg: text,
-      ts: new Date().toISOString(),
-      u: {
-        _id: MOCK_USER._id,
-        username: MOCK_USER.username,
-        name: MOCK_USER.name,
-      },
-    };
+    const newMsg = buildMockMessage("msg-" + Date.now(), text);
     mockMessages = [newMsg, ...mockMessages];
 
     // Broadcast message to active WebSockets
@@ -247,7 +248,14 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.includes("/v1/permissions.listAll")) {
     return jsonResponse({
       success: true,
-      update: [],
+      update: [
+        { _id: "view-full-other-user-info", roles: ["admin", "user"] },
+        { _id: "delete-message", roles: ["admin"] },
+        { _id: "delete-own-message", roles: ["admin", "user"] },
+        { _id: "force-delete-message", roles: ["admin"] },
+        { _id: "pin-message", roles: ["admin", "user"] },
+        { _id: "edit-message", roles: ["admin", "user"] },
+      ],
     });
   }
 
