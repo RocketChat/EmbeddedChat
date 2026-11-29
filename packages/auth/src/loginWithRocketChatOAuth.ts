@@ -42,28 +42,41 @@ const getRocketChatOAuthCredentials = async (config: { api: Api }) => {
 width=800,height=600,left=-1000,top=-1000,rel=opener`;
   const popup = window.open(authorizeUrl, "Login", params);
 
-  return new Promise<any>((resolve) => {
-    if (popup) {
-      const onMessage = (e: MessageEvent) => {
-        if (e.origin !== new URL(config.api.baseUrl).origin) {
-          return;
-        }
-        if (e.data.type === "rc-oauth-callback") {
-          const { accessToken, expiresIn, serviceName } = e.data.credentials;
-          popup.close();
-          resolve({ accessToken, expiresIn, serviceName });
-        }
-      };
-      window.addEventListener("message", onMessage);
-      const checkInterval = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(checkInterval);
-          window.removeEventListener("message", onMessage);
-        }
-      }, 1000);
-    } else {
-      throw new Error("Popup blocked");
+  return new Promise<any>((resolve, reject) => {
+    if (!popup) {
+      reject(new Error("Popup blocked"));
+      return;
     }
+
+    let settled = false;
+    const cleanup = () => {
+      clearInterval(checkInterval);
+      window.removeEventListener("message", onMessage);
+    };
+
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== new URL(config.api.baseUrl).origin) {
+        return;
+      }
+      if (e.data?.type === "rc-oauth-callback" && e.data.credentials) {
+        const { accessToken, expiresIn, serviceName } = e.data.credentials;
+        settled = true;
+        cleanup();
+        popup.close();
+        resolve({ accessToken, expiresIn, serviceName });
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    const checkInterval = setInterval(() => {
+      if (popup.closed) {
+        cleanup();
+        if (!settled) {
+          settled = true;
+          reject(new Error("OAuth popup closed by user"));
+        }
+      }
+    }, 1000);
   });
 };
 
