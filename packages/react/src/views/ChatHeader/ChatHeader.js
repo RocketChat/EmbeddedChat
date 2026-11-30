@@ -245,6 +245,7 @@ const ChatHeader = ({
     }
   }, [
     RCInstance,
+    dispatchToastMessage,
     setChannelInfo,
     setIsUserAuthenticated,
     setMessages,
