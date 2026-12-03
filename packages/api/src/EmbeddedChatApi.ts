@@ -276,7 +276,7 @@ export default class EmbeddedChatApi {
 
   private async _doConnect(isChannelPrivate = false) {
     try {
-      this.close(); // before connection, all previous subscriptions should be cancelled
+      await this.close(); // before connection, all previous subscriptions should be cancelled
       await this.sdk.connection.connect();
 
       const currentUser = (await this.auth.getCurrentUser()) as any;
@@ -362,7 +362,8 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      await this.close();
+      throw err;
     }
   }
 

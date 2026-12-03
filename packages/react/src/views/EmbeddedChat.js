@@ -214,7 +214,12 @@ const EmbeddedChat = (props) => {
             }
             setIsUserAuthenticated(true);
           })
-          .catch(console.error);
+          .catch((error) => {
+            console.error(error);
+            if (subscribed && RCInstance.auth.currentUser === user) {
+              setIsUserAuthenticated(false);
+            }
+          });
       } else {
         // Close the DDP connection on logout so the next login gets a fresh connection.
         RCInstance.close().catch(console.error);
