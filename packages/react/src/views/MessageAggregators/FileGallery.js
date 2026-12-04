@@ -39,33 +39,32 @@ const FileGallery = () => {
   );
 
   useEffect(() => {
-    const fetchAllFiles = async () => {
-      const res = await RCInstance.getAllFiles(isChannelPrivate, '');
-      if (res?.files) {
-        const sortedFiles = res.files.sort(
+    let current = true;
+    const fetchFiles = async () => {
+      const typeGroup = selectedFilter === 'all' ? '' : selectedFilter;
+      const res = await RCInstance.getAllFiles(isChannelPrivate, typeGroup);
+      if (!current) return;
+
+      if (Array.isArray(res?.files)) {
+        const sortedFiles = [...res.files].sort(
           (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
         );
         setFiles(sortedFiles);
-        setIsFetching(false);
       }
-    };
-    fetchAllFiles();
-  }, [RCInstance, isChannelPrivate, messages]);
-
-  const handleFilterSelect = async (val) => {
-    setIsFetching(true);
-    setSelectedFilter(val);
-    let res;
-    val === 'all'
-      ? (res = await RCInstance.getAllFiles(isChannelPrivate, ''))
-      : (res = await RCInstance.getAllFiles(isChannelPrivate, val));
-    if (res?.files) {
-      const sortedFiles = res.files.sort(
-        (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
-      );
-      setFiles(sortedFiles);
       setIsFetching(false);
-    }
+    };
+    fetchFiles();
+
+    return () => {
+      current = false;
+    };
+  }, [RCInstance, isChannelPrivate, messages, selectedFilter]);
+
+  const handleFilterSelect = (val) => {
+    if (val === selectedFilter) return;
+    setIsFetching(true);
+    setFiles([]);
+    setSelectedFilter(val);
   };
 
   return (
