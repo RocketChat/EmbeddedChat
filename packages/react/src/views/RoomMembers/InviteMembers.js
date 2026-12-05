@@ -17,6 +17,7 @@ const InviteMembers = () => {
   const toggleInviteView = useInviteStore((state) => state.toggleInviteView);
   const dispatchToastMessage = useToastBarDispatch();
   const [inviteData, setInviteData] = useState(null);
+  const [fetchError, setFetchError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const { RCInstance } = useContext(RCContext);
 
@@ -24,10 +25,15 @@ const InviteMembers = () => {
     const getUserInfo = async () => {
       try {
         const res = await RCInstance.findOrCreateInvite();
+        if (!res?.url) {
+          throw new Error('Failed to generate invite link');
+        }
         setInviteData(res);
-        setIsLoading(false);
       } catch (error) {
-        console.error('Error fetching user info:', error);
+        console.error('Error fetching invite link:', error);
+        setFetchError(true);
+      } finally {
+        setIsLoading(false);
       }
     };
 
@@ -77,34 +83,44 @@ const InviteMembers = () => {
             </ActionButton>
           </Box>
 
-          <Box css={styles.parentContainer}>
-            <Box css={styles.childContainer}>
+          {fetchError || !inviteData ? (
+            <Box css={styles.parentContainer}>
               <Box is="span">
-                <b>Invite Link</b>
+                Failed to generate invite link. Please try again later.
               </Box>
-              <ActionButton onClick={copyToClipboard} ghost size="small">
-                <Icon name="copy" size="1.25rem" />
-              </ActionButton>
             </Box>
-            <Input readOnly value={inviteData.url} />
-          </Box>
+          ) : (
+            <>
+              <Box css={styles.parentContainer}>
+                <Box css={styles.childContainer}>
+                  <Box is="span">
+                    <b>Invite Link</b>
+                  </Box>
+                  <ActionButton onClick={copyToClipboard} ghost size="small">
+                    <Icon name="copy" size="1.25rem" />
+                  </ActionButton>
+                </Box>
+                <Input readOnly value={inviteData.url} />
+              </Box>
 
-          <Box
-            css={css`
-              margin-top: 8px;
-            `}
-          >
-            <p
-              css={css`
-                font-size: 0.78em;
-              `}
-            >
-              <b>
-                Your invite link will expire on{' '}
-                {new Date(inviteData.expires).toString().split('GMT')[0]}
-              </b>
-            </p>
-          </Box>
+              <Box
+                css={css`
+                  margin-top: 8px;
+                `}
+              >
+                <p
+                  css={css`
+                    font-size: 0.78em;
+                  `}
+                >
+                  <b>
+                    Your invite link will expire on{' '}
+                    {new Date(inviteData.expires).toString().split('GMT')[0]}
+                  </b>
+                </p>
+              </Box>
+            </>
+          )}
         </Box>
       )}
     </>
