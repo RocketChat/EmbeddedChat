@@ -31,14 +31,18 @@ export class Api {
     method: string = "GET",
     endpoint: string,
     data: any,
-    config: RequestInit
+    config: RequestInit = {}
   ) {
     const url = new URL(endpoint, this.baseUrl).toString();
     const response = await fetch(url, {
-      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+      body:
+        data !== null && data !== undefined
+          ? JSON.stringify(data)
+          : config.body,
       method,
       headers: {
-        ...config.headers,
+        ...(config.headers || {}),
       },
     });
     if (!response.ok) {
