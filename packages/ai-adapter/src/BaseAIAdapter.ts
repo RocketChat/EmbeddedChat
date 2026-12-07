@@ -74,10 +74,15 @@ export abstract class BaseAIAdapter implements IAIAdapter {
       .map(
         (username) =>
           new RegExp(
-            `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:\\s*`,
+            `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:(?:\\s+|$)`,
             "i"
           )
       );
+
+    const roleLabelPrefix =
+      /^(?:current\s+user|other\s+participant):(?:\s+|$)/i;
+    const speakerLabelPrefix =
+      /^@?[\p{L}_][\p{L}\p{N}._-]{0,30}(?:\s+(?:[\p{Lu}][\p{L}\p{N}._-]{0,20}|\d{1,3})){0,2}:(?:\s+|$)/u;
 
     const transcript = history
       .map(
@@ -98,8 +103,11 @@ export abstract class BaseAIAdapter implements IAIAdapter {
       });
       // A model occasionally invents or slightly misspells a participant name.
       // Suggestions never need a leading label, so remove it even when it did
-      // not exactly match a known username.
-      return result.replace(/^[^:\n]{1,40}:\s*/, "").trim();
+      // not exactly match a known username — without stripping times, URLs, or prose.
+      return result
+        .replace(roleLabelPrefix, "")
+        .replace(speakerLabelPrefix, "")
+        .trim();
     };
 
     const response = await this.sendPrompt(
