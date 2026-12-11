@@ -1,0 +1,37 @@
+{
+  "name": "embeddedchat",
+  "version": "1.0.0",
+  "description": "Integrate RocketChat into any React based web app using this extensible, robust component library",
+  "packageManager": "yarn@3.6.4",
+  "workspaces": [
+    "packages/*",
+    "!packages/docs"
+  ],
+  "scripts": {
+    "preinstall": "node scripts/node-check.js",
+    "postinstall": "yarn build",
+    "build": "lerna run build",
+    "lint": "lerna run lint",
+    "build:storybook": "lerna run build-storybook",
+    "format": "lerna run format",
+    "format:check": "lerna run format:check",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^2.26.2",
+    "esbuild": "^0.17.19",
+    "husky": "^9.0.11",
+    "lerna": "^6.6.2",
+    "semver": "^7.6.0",
+    "typescript": "^5.1.3"
+  },
+  "dependencies": {
+    "dompurify": "^3.1.6",
+    "validator": "^13.15.15"
+  },
+  "resolutions": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typia": "patch:typia@npm%3A9.7.2#./.yarn/patches/typia-npm-9.7.2-5c5d9c80b4.patch"
+  }
+}
