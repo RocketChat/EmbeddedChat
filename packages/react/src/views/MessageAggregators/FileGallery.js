@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useComponentOverrides } from '@embeddedchat/ui-elements';
 import { useChannelStore, useMessageStore } from '../../store';
 import { useRCContext } from '../../context/RCInstance';
@@ -16,6 +16,7 @@ const FileGallery = () => {
   const [isFetching, setIsFetching] = useState(true);
   const [files, setFiles] = useState([]);
   const [selectedFilter, setSelectedFilter] = useState('all');
+  const requestSequence = useRef(0);
 
   const options = [
     { value: 'all', label: 'All' },
@@ -39,11 +40,13 @@ const FileGallery = () => {
   );
 
   useEffect(() => {
-    let current = true;
+    requestSequence.current += 1;
+    const requestId = requestSequence.current;
+
     const fetchFiles = async () => {
       const typeGroup = selectedFilter === 'all' ? '' : selectedFilter;
       const res = await RCInstance.getAllFiles(isChannelPrivate, typeGroup);
-      if (!current) return;
+      if (requestId !== requestSequence.current) return;
 
       if (Array.isArray(res?.files)) {
         const sortedFiles = [...res.files].sort(
@@ -56,7 +59,7 @@ const FileGallery = () => {
     fetchFiles();
 
     return () => {
-      current = false;
+      requestSequence.current += 1;
     };
   }, [RCInstance, isChannelPrivate, messages, selectedFilter]);
 
