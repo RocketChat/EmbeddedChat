@@ -16,9 +16,12 @@ const createApi = () => {
   let connectCalls = 0;
   let loginCalls = 0;
   let currentUser = { authToken: "old-token", userId: "old-user" };
+  let closeCalls = 0;
   let resolveFirstHandshake;
-  const firstHandshake = new Promise((resolve) => {
+  let rejectFirstHandshake;
+  const firstHandshake = new Promise((resolve, reject) => {
     resolveFirstHandshake = resolve;
+    rejectFirstHandshake = reject;
   });
 
   Object.assign(api, {
@@ -46,7 +49,9 @@ const createApi = () => {
           connectCalls += 1;
           return connectCalls === 1 ? firstHandshake : Promise.resolve();
         },
-        close: () => undefined,
+        close: () => {
+          closeCalls += 1;
+        },
       },
       account: {
         uid: null,
@@ -61,11 +66,13 @@ const createApi = () => {
 
   return {
     api,
+    getCloseCalls: () => closeCalls,
     getConnectCalls: () => connectCalls,
     getLoginCalls: () => loginCalls,
     login: () => {
       currentUser = { authToken: "new-token", userId: "new-user" };
     },
+    rejectFirstHandshake,
     resolveFirstHandshake,
   };
 };
@@ -94,4 +101,30 @@ test("logout during handshake allows the next login to reconnect", async () => {
   await Promise.resolve();
   await withTimeout(api.connect(), "a later connection did not settle");
   assert.equal(getConnectCalls(), 3);
+});
+
+test("a stale connection attempt that fails does not close the newer session", async () => {
+  const { api, getCloseCalls, login, rejectFirstHandshake } = createApi();
+
+  const interruptedConnect = api.connect();
+  await api.logout();
+  await assert.rejects(
+    withTimeout(interruptedConnect, "the interrupted connection did not settle"),
+    { name: "ConnectionCancelledError" }
+  );
+
+  login();
+  await withTimeout(api.connect(), "the next connection did not settle");
+  const closeCallsAfterReconnect = getCloseCalls();
+  const generationAfterReconnect = api._connectionGeneration;
+  const subscriptionsAfterReconnect = api._activeSubscriptions.length;
+
+  // The abandoned handshake now fails. Its error handling must leave the
+  // current connection and its subscriptions alone.
+  rejectFirstHandshake(new Error("old handshake failed"));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(getCloseCalls(), closeCallsAfterReconnect);
+  assert.equal(api._connectionGeneration, generationAfterReconnect);
+  assert.equal(api._activeSubscriptions.length, subscriptionsAfterReconnect);
 });

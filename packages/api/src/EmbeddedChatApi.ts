@@ -416,6 +416,9 @@ export default class EmbeddedChatApi {
         this._stopSubscriptions();
       }
     } catch (err) {
+      // An abandoned attempt that fails after a newer connect() has started
+      // must not close the newer session.
+      if (isStale()) return;
       this.close();
     }
   }
