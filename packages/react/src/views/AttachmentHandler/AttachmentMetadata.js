@@ -9,6 +9,11 @@ import {
 } from '@embeddedchat/ui-elements';
 import { Markdown } from '../Markdown';
 import RCContext from '../../context/RCInstance';
+import {
+  fetchProtectedMediaBlob,
+  isProtectedFileUpload,
+  resolveMediaUrl,
+} from '../../hooks/useAuthenticatedMediaUrl';
 
 const AttachmentMetadata = ({
   attachment,
@@ -29,64 +34,52 @@ const AttachmentMetadata = ({
 
     setIsDownloading(true);
     try {
-      let fetchOptions;
+      let data;
+      const host = RCInstance?.getHost?.() || '';
+      const resolvedUrl = resolveMediaUrl(url, host);
+      const isProtected = isProtectedFileUpload(url, host);
+      const token =
+        RCInstance?.auth?.currentUser?.authToken ||
+        RCInstance?.auth?.currentUser?.data?.authToken ||
+        RCInstance?.token ||
+        null;
+      const userId =
+        RCInstance?.auth?.currentUser?.userId ||
+        RCInstance?.auth?.currentUser?.data?.userId ||
+        RCInstance?.auth?.currentUser?._id ||
+        RCInstance?.userId ||
+        null;
 
-      const isHttpUrl = /^https?:\/\//i.test(url);
-      if (isHttpUrl) {
-        fetchOptions = {
-          redirect: 'error',
-        };
+      if (isProtected && token && userId) {
+        data = await fetchProtectedMediaBlob({
+          url: resolvedUrl,
+          token,
+          userId,
+        });
+      } else {
+        const isHttpUrl = /^https?:\/\//i.test(url);
+        const fetchOptions = isHttpUrl ? { redirect: 'error' } : undefined;
+        const response = await fetch(url, fetchOptions);
 
-        if (RCInstance) {
-          try {
-            const targetUrl = new URL(url);
-            const host = RCInstance.getHost?.() || '';
-            const hostUrl = host ? new URL(host) : null;
-            if (
-              hostUrl &&
-              targetUrl.origin === hostUrl.origin &&
-              targetUrl.pathname.startsWith('/file-upload/')
-            ) {
-              const token =
-                RCInstance?.auth?.currentUser?.authToken ||
-                RCInstance?.token ||
-                null;
-              const userId =
-                RCInstance?.auth?.currentUser?.userId ||
-                RCInstance?.userId ||
-                null;
-              if (token && userId) {
-                fetchOptions.headers = {
-                  'X-Auth-Token': token,
-                  'X-User-Id': userId,
-                };
-              }
-            }
-          } catch (_) {
-            // Ignore URL parse failure and proceed with standard fetch
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            dispatchToastMessage({
+              type: 'error',
+              message:
+                'Access denied. You do not have permission to download this file.',
+            });
+          } else {
+            dispatchToastMessage({
+              type: 'error',
+              message: `Download failed with status ${response.status}`,
+            });
           }
+          return;
         }
+
+        data = await response.blob();
       }
 
-      const response = await fetch(url, fetchOptions);
-
-      if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-          dispatchToastMessage({
-            type: 'error',
-            message:
-              'Access denied. You do not have permission to download this file.',
-          });
-        } else {
-          dispatchToastMessage({
-            type: 'error',
-            message: `Download failed with status ${response.status}`,
-          });
-        }
-        return;
-      }
-
-      const data = await response.blob();
       const downloadUrl = URL.createObjectURL(data);
       const anchor = document.createElement('a');
       anchor.href = downloadUrl;
@@ -98,10 +91,23 @@ const AttachmentMetadata = ({
       URL.revokeObjectURL(downloadUrl);
     } catch (error) {
       console.error('Error downloading the file:', error);
-      dispatchToastMessage({
-        type: 'error',
-        message: 'Error downloading the file. Please try again.',
-      });
+      if (error?.status === 401 || error?.status === 403) {
+        dispatchToastMessage({
+          type: 'error',
+          message:
+            'Access denied. You do not have permission to download this file.',
+        });
+      } else if (error?.status) {
+        dispatchToastMessage({
+          type: 'error',
+          message: `Download failed with status ${error.status}`,
+        });
+      } else {
+        dispatchToastMessage({
+          type: 'error',
+          message: 'Error downloading the file. Please try again.',
+        });
+      }
     } finally {
       setIsDownloading(false);
     }

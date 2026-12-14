@@ -31,6 +31,7 @@ import { getTokenStorage } from '../lib/auth';
 import { styles } from './EmbeddedChat.styles';
 import GlobalStyles from './GlobalStyles';
 import { overrideECProps } from '../lib/overrideECProps';
+import { clearMediaBlobCache } from '../hooks/useAuthenticatedMediaUrl';
 
 const EmbeddedChat = (props) => {
   const [remoteOverrides, setRemoteOverrides] = useState({});
@@ -214,6 +215,7 @@ const EmbeddedChat = (props) => {
           })
           .catch(console.error);
       } else {
+        clearMediaBlobCache(RCInstance?.auth);
         // Close the DDP connection on logout so the next login gets a fresh connection.
         RCInstance.close().catch(console.error);
         setIsUserAuthenticated(false);

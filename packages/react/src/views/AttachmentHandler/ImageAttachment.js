@@ -5,7 +5,9 @@ import { Box, Avatar, useTheme } from '@embeddedchat/ui-elements';
 import AttachmentMetadata from './AttachmentMetadata';
 import ImageGallery from '../ImageGallery/ImageGallery';
 import RCContext from '../../context/RCInstance';
-import useAuthenticatedMediaUrl from '../../hooks/useAuthenticatedMediaUrl';
+import useAuthenticatedMediaUrl, {
+  resolveMediaUrl,
+} from '../../hooks/useAuthenticatedMediaUrl';
 
 const NestedImageAttachment = ({
   nestedAttachment,
@@ -17,11 +19,25 @@ const NestedImageAttachment = ({
   setShowGallery,
   showGallery,
 }) => {
+  const { RCInstance } = useContext(RCContext);
+  const effectiveHost = host || RCInstance?.getHost?.() || '';
+  const resolvedImagePath = resolveMediaUrl(
+    nestedAttachment.image_url,
+    effectiveHost
+  );
+  const resolvedTitlePath = resolveMediaUrl(
+    nestedAttachment.title_link,
+    effectiveHost
+  );
+  const hasDistinctTitleLink =
+    Boolean(resolvedTitlePath) && resolvedTitlePath !== resolvedImagePath;
+
   const mediaUrl = useAuthenticatedMediaUrl(nestedAttachment.image_url, host);
-  const titleUrl = useAuthenticatedMediaUrl(
-    nestedAttachment.title_link || nestedAttachment.image_url,
+  const distinctTitleUrl = useAuthenticatedMediaUrl(
+    hasDistinctTitleLink ? nestedAttachment.title_link : '',
     host
   );
+  const titleUrl = hasDistinctTitleLink ? distinctTitleUrl : mediaUrl;
 
   return (
     <Box css={variantStyles.imageAttachmentContainer}>
@@ -130,11 +146,24 @@ const ImageAttachment = ({
     setIsExpanded((prevState) => !prevState);
   };
 
+  const effectiveHost = host || RCInstance?.getHost?.() || '';
+  const resolvedImagePath = resolveMediaUrl(
+    attachment.image_url,
+    effectiveHost
+  );
+  const resolvedTitlePath = resolveMediaUrl(
+    attachment.title_link,
+    effectiveHost
+  );
+  const hasDistinctTitleLink =
+    Boolean(resolvedTitlePath) && resolvedTitlePath !== resolvedImagePath;
+
   const mediaUrl = useAuthenticatedMediaUrl(attachment.image_url, host);
-  const titleUrl = useAuthenticatedMediaUrl(
-    attachment.title_link || attachment.image_url,
+  const distinctTitleUrl = useAuthenticatedMediaUrl(
+    hasDistinctTitleLink ? attachment.title_link : '',
     host
   );
+  const titleUrl = hasDistinctTitleLink ? distinctTitleUrl : mediaUrl;
 
   return (
     <Box css={variantStyles.imageAttachmentContainer}>

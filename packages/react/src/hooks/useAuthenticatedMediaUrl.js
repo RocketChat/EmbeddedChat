@@ -1,34 +1,124 @@
 import { useState, useEffect, useContext, useRef } from 'react';
 import RCContext from '../context/RCInstance';
 
-// In-memory cache for protected media blobs to avoid redundant network fetches.
-// Scoped to each embed's signed-in session (userId) to prevent cross-account cache access.
-const mediaBlobCache = new Map();
+// Per-auth-instance session cache so blobs are isolated to both the embed instance
+// and the active auth session, and are cleared on logout even if no image components
+// are currently mounted.
+const authSessionTrackers = new WeakMap();
 const MAX_CACHE_SIZE = 100;
+let globalCacheEpoch = 0;
 
-const getCacheKey = (userId, url) => `${userId}:${url}`;
-
-const cacheBlob = (userId, url, blob) => {
-  if (!userId || !url || !blob) {
-    return;
-  }
-  if (mediaBlobCache.size >= MAX_CACHE_SIZE) {
-    const oldestKey = mediaBlobCache.keys().next().value;
-    mediaBlobCache.delete(oldestKey);
-  }
-  mediaBlobCache.set(getCacheKey(userId, url), blob);
+const getCredentialsFromUser = (user, RCInstance) => {
+  const token =
+    user?.authToken || user?.data?.authToken || RCInstance?.token || null;
+  const userId =
+    user?.userId ||
+    user?.data?.userId ||
+    user?._id ||
+    RCInstance?.userId ||
+    null;
+  return { token, userId };
 };
 
-export const clearMediaBlobCache = (userId) => {
-  if (userId) {
-    Array.from(mediaBlobCache.keys()).forEach((key) => {
-      if (key.startsWith(`${userId}:`)) {
-        mediaBlobCache.delete(key);
-      }
-    });
-  } else {
-    mediaBlobCache.clear();
+const resetTrackerCache = (tracker) => {
+  tracker.blobs.clear();
+  tracker.sessionId += 1;
+};
+
+const syncTrackerEpoch = (tracker) => {
+  if (tracker.globalEpoch !== globalCacheEpoch) {
+    resetTrackerCache(tracker);
+    tracker.globalEpoch = globalCacheEpoch;
   }
+};
+
+const syncTrackerCredentials = (tracker, token, userId) => {
+  syncTrackerEpoch(tracker);
+
+  if (!token || !userId) {
+    if (
+      tracker.token !== null ||
+      tracker.userId !== null ||
+      tracker.blobs.size
+    ) {
+      resetTrackerCache(tracker);
+    }
+    tracker.token = null;
+    tracker.userId = null;
+    return;
+  }
+
+  if (tracker.token !== token || tracker.userId !== userId) {
+    resetTrackerCache(tracker);
+    tracker.token = token;
+    tracker.userId = userId;
+  }
+};
+
+const getOrCreateAuthTracker = (auth, RCInstance) => {
+  if (!auth || typeof auth !== 'object') {
+    return null;
+  }
+
+  let tracker = authSessionTrackers.get(auth);
+  if (tracker) {
+    syncTrackerEpoch(tracker);
+    return tracker;
+  }
+
+  const initialCreds = getCredentialsFromUser(auth.currentUser, RCInstance);
+  tracker = {
+    sessionId: 1,
+    globalEpoch: globalCacheEpoch,
+    token: initialCreds.token,
+    userId: initialCreds.userId,
+    blobs: new Map(),
+    listener: null,
+  };
+
+  tracker.listener = (user) => {
+    const nextCreds = user
+      ? getCredentialsFromUser(user, RCInstance)
+      : { token: null, userId: null };
+    syncTrackerCredentials(tracker, nextCreds.token, nextCreds.userId);
+  };
+
+  // Store tracker before registering listener in case onAuthChange fires synchronously.
+  authSessionTrackers.set(auth, tracker);
+
+  if (typeof auth.onAuthChange === 'function') {
+    auth.onAuthChange(tracker.listener);
+  }
+
+  return tracker;
+};
+
+const getCacheKey = (tracker, userId, url) =>
+  `${tracker.sessionId}:${userId}:${url}`;
+
+const cacheBlob = (tracker, userId, url, blob) => {
+  if (!tracker || !userId || !url || !blob) {
+    return;
+  }
+  syncTrackerEpoch(tracker);
+  if (tracker.blobs.size >= MAX_CACHE_SIZE) {
+    const oldestKey = tracker.blobs.keys().next().value;
+    tracker.blobs.delete(oldestKey);
+  }
+  tracker.blobs.set(getCacheKey(tracker, userId, url), blob);
+};
+
+export const clearMediaBlobCache = (auth) => {
+  if (auth && typeof auth === 'object') {
+    const tracker = authSessionTrackers.get(auth);
+    if (tracker) {
+      resetTrackerCache(tracker);
+      tracker.token = null;
+      tracker.userId = null;
+    }
+    return;
+  }
+  globalCacheEpoch += 1;
 };
 
 /**
@@ -78,16 +168,72 @@ export const isProtectedFileUpload = (mediaPath, host) => {
   }
 };
 
-const getCredentialsFromUser = (user, RCInstance) => {
-  const token =
-    user?.authToken || user?.data?.authToken || RCInstance?.token || null;
-  const userId =
-    user?.userId ||
-    user?.data?.userId ||
-    user?._id ||
-    RCInstance?.userId ||
-    null;
-  return { token, userId };
+/**
+ * Fetches a protected Rocket.Chat /file-upload/ asset using auth headers with
+ * redirect: 'error'. Uses replyWithRedirectUrl=true so S3/GCS signed redirects
+ * can be fetched in a second unauthenticated request without forwarding headers.
+ */
+export const fetchProtectedMediaBlob = async ({
+  url,
+  token,
+  userId,
+  signal,
+}) => {
+  const requestUrl = new URL(url);
+  requestUrl.searchParams.set('replyWithRedirectUrl', 'true');
+
+  const response = await fetch(requestUrl.toString(), {
+    method: 'GET',
+    headers: {
+      'X-Auth-Token': token,
+      'X-User-Id': userId,
+    },
+    redirect: 'error',
+    signal,
+  });
+
+  if (!response.ok) {
+    const error = new Error(
+      `Media fetch failed with status ${response.status}`
+    );
+    error.status = response.status;
+    throw error;
+  }
+
+  const contentType = response.headers?.get?.('content-type') || '';
+  if (contentType.includes('application/json')) {
+    const payload = await response.json();
+    const redirectUrl = payload?.url || payload?.redirectUrl;
+    if (!redirectUrl || typeof redirectUrl !== 'string') {
+      throw new Error('Missing redirect URL in media response');
+    }
+
+    const parsedRedirect = new URL(redirectUrl);
+    if (
+      parsedRedirect.protocol !== 'http:' &&
+      parsedRedirect.protocol !== 'https:'
+    ) {
+      throw new Error('Unsupported redirect URL protocol');
+    }
+
+    // Fetch the signed S3/GCS URL without Rocket.Chat authentication headers.
+    const signedResponse = await fetch(parsedRedirect.toString(), {
+      method: 'GET',
+      signal,
+    });
+
+    if (!signedResponse.ok) {
+      const error = new Error(
+        `Signed media fetch failed with status ${signedResponse.status}`
+      );
+      error.status = signedResponse.status;
+      throw error;
+    }
+
+    return signedResponse.blob();
+  }
+
+  return response.blob();
 };
 
 const useAuthenticatedMediaUrl = (mediaPath, host) => {
@@ -103,6 +249,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
   useEffect(() => {
     let isMounted = true;
     let activeController = null;
+    let lastSessionKey = null;
 
     const cleanupActiveBlobUrl = () => {
       if (activeBlobUrlRef.current) {
@@ -127,28 +274,49 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       return undefined;
     }
 
-    const loadProtectedMedia = async (user) => {
-      // Cancel previous in-flight fetch for this hook instance
-      if (activeController) {
-        activeController.abort();
-      }
-      activeController = new AbortController();
-      const { signal } = activeController;
+    const tracker = getOrCreateAuthTracker(RCInstance?.auth, RCInstance);
 
+    const loadProtectedMedia = async (user) => {
       const { token, userId } = getCredentialsFromUser(user, RCInstance);
 
+      if (tracker) {
+        syncTrackerCredentials(tracker, token, userId);
+      }
+
       if (!token || !userId) {
-        if (isMounted && !signal.aborted) {
+        lastSessionKey = null;
+        if (activeController) {
+          activeController.abort();
+          activeController = null;
+        }
+        if (isMounted) {
           cleanupActiveBlobUrl();
           setMediaUrl(cleanUrl);
         }
         return;
       }
 
+      const sessionKey = tracker
+        ? getCacheKey(tracker, userId, cleanUrl)
+        : `${userId}:${cleanUrl}`;
+
+      // Avoid aborting or duplicating a fetch when the auth listener fires
+      // with the same active session already loaded/loading.
+      if (lastSessionKey === sessionKey) {
+        return;
+      }
+
+      // Cancel previous in-flight fetch for this hook instance
+      if (activeController) {
+        activeController.abort();
+      }
+      activeController = new AbortController();
+      const { signal } = activeController;
+      lastSessionKey = sessionKey;
+
       // Check session-scoped in-memory blob cache first
-      const cacheKey = getCacheKey(userId, cleanUrl);
-      if (mediaBlobCache.has(cacheKey)) {
-        const cachedBlob = mediaBlobCache.get(cacheKey);
+      if (tracker && tracker.blobs.has(sessionKey)) {
+        const cachedBlob = tracker.blobs.get(sessionKey);
         const objectUrl = URL.createObjectURL(cachedBlob);
         if (isMounted && !signal.aborted) {
           cleanupActiveBlobUrl();
@@ -183,28 +351,24 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       }
 
       try {
-        const response = await fetch(cleanUrl, {
-          method: 'GET',
-          headers: {
-            'X-Auth-Token': token,
-            'X-User-Id': userId,
-          },
-          redirect: 'error',
+        const requestSessionId = tracker ? tracker.sessionId : null;
+        const blob = await fetchProtectedMediaBlob({
+          url: cleanUrl,
+          token,
+          userId,
           signal,
         });
 
-        if (!response.ok) {
-          throw new Error(`Media fetch failed with status ${response.status}`);
-        }
-
-        const blob = await response.blob();
-
         // Prevent late response from populating cache or setting state after session change or unmount
-        if (signal.aborted || !isMounted) {
+        if (
+          signal.aborted ||
+          !isMounted ||
+          (tracker && tracker.sessionId !== requestSessionId)
+        ) {
           return;
         }
 
-        cacheBlob(userId, cleanUrl, blob);
+        cacheBlob(tracker, userId, cleanUrl, blob);
 
         const objectUrl = URL.createObjectURL(blob);
         if (isMounted && !signal.aborted) {
@@ -248,13 +412,15 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       if (!isMounted) {
         return;
       }
-      // Cancel pending fetches immediately when session changes
-      if (activeController) {
-        activeController.abort();
-        activeController = null;
-      }
       if (!user) {
-        clearMediaBlobCache();
+        if (tracker) {
+          syncTrackerCredentials(tracker, null, null);
+        }
+        lastSessionKey = null;
+        if (activeController) {
+          activeController.abort();
+          activeController = null;
+        }
         cleanupActiveBlobUrl();
         setMediaUrl(cleanUrl);
         return;
