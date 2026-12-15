@@ -362,7 +362,8 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      await this.close().catch(() => {});
+      throw err;
     }
   }
 
