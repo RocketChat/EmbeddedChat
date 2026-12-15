@@ -87,7 +87,7 @@ const NestedImageAttachment = ({
           variantStyles={variantStyles}
         />
         <img
-          src={mediaUrl}
+          src={mediaUrl || undefined}
           style={{
             maxWidth: '100%',
             objectFit: 'contain',
@@ -226,7 +226,7 @@ const ImageAttachment = ({
         {isExpanded && (
           <Box onClick={() => setShowGallery(true)}>
             <img
-              src={mediaUrl}
+              src={mediaUrl || undefined}
               style={{
                 maxWidth: '100%',
                 objectFit: 'contain',

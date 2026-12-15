@@ -1,11 +1,12 @@
 import { useState, useEffect, useContext, useRef } from 'react';
 import RCContext from '../context/RCInstance';
 
-// Per-auth-instance session cache so blobs are isolated to both the embed instance
-// and the active auth session, and are cleared on logout even if no image components
-// are currently mounted.
+// Per-auth-instance session cache so entries are isolated to both the embed
+// instance and the active auth session, and are cleared on logout even if no
+// image components are currently mounted.
 const authSessionTrackers = new WeakMap();
 const MAX_CACHE_SIZE = 100;
+const REDIRECT_EXPIRY_BUFFER_MS = 5000;
 let globalCacheEpoch = 0;
 
 const getCredentialsFromUser = (user, RCInstance) => {
@@ -21,7 +22,7 @@ const getCredentialsFromUser = (user, RCInstance) => {
 };
 
 const resetTrackerCache = (tracker) => {
-  tracker.blobs.clear();
+  tracker.entries.clear();
   tracker.sessionId += 1;
 };
 
@@ -39,7 +40,7 @@ const syncTrackerCredentials = (tracker, token, userId) => {
     if (
       tracker.token !== null ||
       tracker.userId !== null ||
-      tracker.blobs.size
+      tracker.entries.size
     ) {
       resetTrackerCache(tracker);
     }
@@ -72,7 +73,7 @@ const getOrCreateAuthTracker = (auth, RCInstance) => {
     globalEpoch: globalCacheEpoch,
     token: initialCreds.token,
     userId: initialCreds.userId,
-    blobs: new Map(),
+    entries: new Map(),
     listener: null,
   };
 
@@ -96,16 +97,33 @@ const getOrCreateAuthTracker = (auth, RCInstance) => {
 const getCacheKey = (tracker, userId, url) =>
   `${tracker.sessionId}:${userId}:${url}`;
 
-const cacheBlob = (tracker, userId, url, blob) => {
-  if (!tracker || !userId || !url || !blob) {
+const isCachedEntryFresh = (entry) => {
+  if (!entry) {
+    return false;
+  }
+  if (entry.kind === 'redirect') {
+    return (
+      typeof entry.expiresAt === 'number' &&
+      Date.now() < entry.expiresAt - REDIRECT_EXPIRY_BUFFER_MS
+    );
+  }
+  return entry.kind === 'blob' && Boolean(entry.blob);
+};
+
+const cacheEntry = (tracker, userId, url, entry) => {
+  if (!tracker || !userId || !url || !entry) {
+    return;
+  }
+  // Never cache signed redirect URLs without a valid future expiration timestamp.
+  if (entry.kind === 'redirect' && !isCachedEntryFresh(entry)) {
     return;
   }
   syncTrackerEpoch(tracker);
-  if (tracker.blobs.size >= MAX_CACHE_SIZE) {
-    const oldestKey = tracker.blobs.keys().next().value;
-    tracker.blobs.delete(oldestKey);
+  if (tracker.entries.size >= MAX_CACHE_SIZE) {
+    const oldestKey = tracker.entries.keys().next().value;
+    tracker.entries.delete(oldestKey);
   }
-  tracker.blobs.set(getCacheKey(tracker, userId, url), blob);
+  tracker.entries.set(getCacheKey(tracker, userId, url), entry);
 };
 
 export const clearMediaBlobCache = (auth) => {
@@ -143,7 +161,7 @@ export const resolveMediaUrl = (mediaPath, host) => {
 };
 
 /**
- * Checks whether a media URL targets an internal Rocket.Chat /file-upload/ path.
+ * Checks whether a media URL targets an internal Rocket.Chat /file-upload/ or /ufs/ path.
  */
 export const isProtectedFileUpload = (mediaPath, host) => {
   if (!mediaPath || typeof mediaPath !== 'string') {
@@ -162,7 +180,11 @@ export const isProtectedFileUpload = (mediaPath, host) => {
       ? targetUrl.origin === hostUrl.origin
       : !isHttpUrl;
 
-    return isSameHost && targetUrl.pathname.startsWith('/file-upload/');
+    return (
+      isSameHost &&
+      (targetUrl.pathname.startsWith('/file-upload/') ||
+        targetUrl.pathname.startsWith('/ufs/'))
+    );
   } catch (e) {
     return false;
   }
@@ -170,10 +192,13 @@ export const isProtectedFileUpload = (mediaPath, host) => {
 
 /**
  * Fetches a protected Rocket.Chat /file-upload/ asset using auth headers with
- * redirect: 'error'. Uses replyWithRedirectUrl=true so S3/GCS signed redirects
- * can be fetched in a second unauthenticated request without forwarding headers.
+ * redirect: 'error' and replyWithRedirectUrl=true.
+ *
+ * Returns either:
+ * - { kind: 'redirect', url, expiresAt } for S3/GCS signed redirects
+ * - { kind: 'blob', blob } for direct binary responses (e.g. GridFS / local)
  */
-export const fetchProtectedMediaBlob = async ({
+export const fetchProtectedMediaResult = async ({
   url,
   token,
   userId,
@@ -203,7 +228,7 @@ export const fetchProtectedMediaBlob = async ({
   const contentType = response.headers?.get?.('content-type') || '';
   if (contentType.includes('application/json')) {
     const payload = await response.json();
-    const redirectUrl = payload?.url || payload?.redirectUrl;
+    const redirectUrl = payload?.redirectUrl || payload?.url;
     if (!redirectUrl || typeof redirectUrl !== 'string') {
       throw new Error('Missing redirect URL in media response');
     }
@@ -216,24 +241,65 @@ export const fetchProtectedMediaBlob = async ({
       throw new Error('Unsupported redirect URL protocol');
     }
 
-    // Fetch the signed S3/GCS URL without Rocket.Chat authentication headers.
-    const signedResponse = await fetch(parsedRedirect.toString(), {
-      method: 'GET',
-      signal,
-    });
-
-    if (!signedResponse.ok) {
-      const error = new Error(
-        `Signed media fetch failed with status ${signedResponse.status}`
-      );
-      error.status = signedResponse.status;
-      throw error;
+    let expiresAt = null;
+    if (payload?.expires) {
+      const parsedExpiry = Date.parse(payload.expires);
+      if (Number.isFinite(parsedExpiry)) {
+        if (parsedExpiry <= Date.now()) {
+          throw new Error('Signed redirect URL has already expired');
+        }
+        expiresAt = parsedExpiry;
+      }
     }
 
-    return signedResponse.blob();
+    return {
+      kind: 'redirect',
+      url: parsedRedirect.toString(),
+      expiresAt,
+    };
   }
 
-  return response.blob();
+  return {
+    kind: 'blob',
+    blob: await response.blob(),
+  };
+};
+
+/**
+ * Fetches a protected media asset as a Blob. For S3/GCS signed redirects, the
+ * second request is made without Rocket.Chat authentication headers.
+ */
+export const fetchProtectedMediaBlob = async ({
+  url,
+  token,
+  userId,
+  signal,
+}) => {
+  const result = await fetchProtectedMediaResult({
+    url,
+    token,
+    userId,
+    signal,
+  });
+
+  if (result.kind === 'blob') {
+    return result.blob;
+  }
+
+  const signedResponse = await fetch(result.url, {
+    method: 'GET',
+    signal,
+  });
+
+  if (!signedResponse.ok) {
+    const error = new Error(
+      `Signed media fetch failed with status ${signedResponse.status}`
+    );
+    error.status = signedResponse.status;
+    throw error;
+  }
+
+  return signedResponse.blob();
 };
 
 const useAuthenticatedMediaUrl = (mediaPath, host) => {
@@ -241,7 +307,9 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
   const effectiveHost = host || RCInstance?.getHost?.() || '';
 
   const [mediaUrl, setMediaUrl] = useState(() =>
-    resolveMediaUrl(mediaPath, effectiveHost)
+    isProtectedFileUpload(mediaPath, effectiveHost)
+      ? ''
+      : resolveMediaUrl(mediaPath, effectiveHost)
   );
 
   const activeBlobUrlRef = useRef(null);
@@ -275,6 +343,27 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
     }
 
     const tracker = getOrCreateAuthTracker(RCInstance?.auth, RCInstance);
+
+    const applyMediaResult = (result, signal) => {
+      if (!isMounted || signal.aborted) {
+        return;
+      }
+      if (result.kind === 'redirect') {
+        // Use signed S3/GCS URL directly in <img> so rendering works even when
+        // the storage bucket does not emit Access-Control-Allow-Origin headers.
+        cleanupActiveBlobUrl();
+        setMediaUrl(result.url);
+        return;
+      }
+      const objectUrl = URL.createObjectURL(result.blob);
+      if (isMounted && !signal.aborted) {
+        cleanupActiveBlobUrl();
+        activeBlobUrlRef.current = objectUrl;
+        setMediaUrl(objectUrl);
+      } else {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
 
     const loadProtectedMedia = async (user) => {
       const { token, userId } = getCredentialsFromUser(user, RCInstance);
@@ -314,18 +403,14 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       const { signal } = activeController;
       lastSessionKey = sessionKey;
 
-      // Check session-scoped in-memory blob cache first
-      if (tracker && tracker.blobs.has(sessionKey)) {
-        const cachedBlob = tracker.blobs.get(sessionKey);
-        const objectUrl = URL.createObjectURL(cachedBlob);
-        if (isMounted && !signal.aborted) {
-          cleanupActiveBlobUrl();
-          activeBlobUrlRef.current = objectUrl;
-          setMediaUrl(objectUrl);
-        } else {
-          URL.revokeObjectURL(objectUrl);
+      // Check session-scoped in-memory cache first (evicting expired signed URLs)
+      if (tracker && tracker.entries.has(sessionKey)) {
+        const cached = tracker.entries.get(sessionKey);
+        if (isCachedEntryFresh(cached)) {
+          applyMediaResult(cached, signal);
+          return;
         }
-        return;
+        tracker.entries.delete(sessionKey);
       }
 
       let targetUrl;
@@ -352,7 +437,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
 
       try {
         const requestSessionId = tracker ? tracker.sessionId : null;
-        const blob = await fetchProtectedMediaBlob({
+        const result = await fetchProtectedMediaResult({
           url: cleanUrl,
           token,
           userId,
@@ -368,16 +453,8 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
           return;
         }
 
-        cacheBlob(tracker, userId, cleanUrl, blob);
-
-        const objectUrl = URL.createObjectURL(blob);
-        if (isMounted && !signal.aborted) {
-          cleanupActiveBlobUrl();
-          activeBlobUrlRef.current = objectUrl;
-          setMediaUrl(objectUrl);
-        } else {
-          URL.revokeObjectURL(objectUrl);
-        }
+        cacheEntry(tracker, userId, cleanUrl, result);
+        applyMediaResult(result, signal);
       } catch (err) {
         if (err.name !== 'AbortError' && isMounted && !signal.aborted) {
           cleanupActiveBlobUrl();

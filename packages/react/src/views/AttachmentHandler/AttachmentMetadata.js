@@ -10,10 +10,39 @@ import {
 import { Markdown } from '../Markdown';
 import RCContext from '../../context/RCInstance';
 import {
-  fetchProtectedMediaBlob,
+  fetchProtectedMediaResult,
   isProtectedFileUpload,
   resolveMediaUrl,
 } from '../../hooks/useAuthenticatedMediaUrl';
+
+const triggerBlobDownload = (blob, filename) => {
+  const downloadUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = downloadUrl;
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(downloadUrl);
+};
+
+const triggerExternalDownload = (url, filename) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  const anchor = document.createElement('a');
+  anchor.href = parsed.toString();
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  return true;
+};
 
 const AttachmentMetadata = ({
   attachment,
@@ -34,7 +63,6 @@ const AttachmentMetadata = ({
 
     setIsDownloading(true);
     try {
-      let data;
       const host = RCInstance?.getHost?.() || '';
       const resolvedUrl = resolveMediaUrl(url, host);
       const isProtected = isProtectedFileUpload(url, host);
@@ -50,17 +78,60 @@ const AttachmentMetadata = ({
         RCInstance?.userId ||
         null;
 
+      const filename = attachment?.title || 'download';
+
+      const fetchExternalOrFallback = async (externalUrl) => {
+        try {
+          const response = await fetch(externalUrl, { redirect: 'error' });
+          if (!response.ok) {
+            if (response.status === 401 || response.status === 403) {
+              dispatchToastMessage({
+                type: 'error',
+                message:
+                  'Access denied. You do not have permission to download this file.',
+              });
+            } else {
+              dispatchToastMessage({
+                type: 'error',
+                message: `Download failed with status ${response.status}`,
+              });
+            }
+            return;
+          }
+          const blob = await response.blob();
+          triggerBlobDownload(blob, filename);
+        } catch (fetchErr) {
+          // If cross-origin storage (e.g. S3/GCS) omits CORS headers, fetch throws
+          // TypeError; fall back to opening the validated external URL directly.
+          // Never fall back for unauthenticated Rocket.Chat /file-upload/ URLs.
+          if (
+            fetchErr?.name === 'TypeError' &&
+            !isProtectedFileUpload(externalUrl, host)
+          ) {
+            const opened = triggerExternalDownload(externalUrl, filename);
+            if (opened) {
+              return;
+            }
+          }
+          throw fetchErr;
+        }
+      };
+
       if (isProtected && token && userId) {
-        data = await fetchProtectedMediaBlob({
+        const result = await fetchProtectedMediaResult({
           url: resolvedUrl,
           token,
           userId,
         });
+        if (result.kind === 'blob') {
+          triggerBlobDownload(result.blob, filename);
+        } else {
+          await fetchExternalOrFallback(result.url);
+        }
+      } else if (/^https?:\/\//i.test(url)) {
+        await fetchExternalOrFallback(url);
       } else {
-        const isHttpUrl = /^https?:\/\//i.test(url);
-        const fetchOptions = isHttpUrl ? { redirect: 'error' } : undefined;
-        const response = await fetch(url, fetchOptions);
-
+        const response = await fetch(url);
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
             dispatchToastMessage({
@@ -76,19 +147,9 @@ const AttachmentMetadata = ({
           }
           return;
         }
-
-        data = await response.blob();
+        const blob = await response.blob();
+        triggerBlobDownload(blob, filename);
       }
-
-      const downloadUrl = URL.createObjectURL(data);
-      const anchor = document.createElement('a');
-      anchor.href = downloadUrl;
-      anchor.download = attachment?.title || 'download';
-
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(downloadUrl);
     } catch (error) {
       console.error('Error downloading the file:', error);
       if (error?.status === 401 || error?.status === 403) {
