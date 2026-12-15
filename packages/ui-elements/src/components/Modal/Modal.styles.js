@@ -9,7 +9,7 @@ export const getModalstyles = (theme) => {
       display: -ms-flexbox;
       flex-direction: column;
       align-content: stretch;
-      justify-content: strech;
+      justify-content: stretch;
       max-height: 90%;
       width: 100%;
       max-width: 600px;
