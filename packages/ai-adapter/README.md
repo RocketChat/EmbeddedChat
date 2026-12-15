@@ -84,7 +84,7 @@ import { GeminiAdapter } from '@embeddedchat/ai-adapter';
 
 const adapter = new GeminiAdapter({
   apiKey: 'AIza...',          // optional if using a proxy via baseUrl
-  model: 'gemini-2.0-flash',  // default
+  model: 'gemini-3.6-flash',  // default
   baseUrl: 'https://generativelanguage.googleapis.com',  // override for proxies
   headers: { 'X-Custom-Key': '...' },                    // extra headers
   assistantUsername: 'ai-bot',                            // RC username of the AI — maps its messages to 'model' role

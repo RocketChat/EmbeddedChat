@@ -10,7 +10,7 @@ export const THEME_PROVIDERS = {
   openai: { label: 'OpenAI', model: 'gpt-4o', baseUrl: 'https://api.openai.com/v1' },
   gemini: {
     label: 'Google Gemini',
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.6-flash',
     baseUrl: 'https://generativelanguage.googleapis.com',
   },
   fallback: { label: 'Deterministic fallback' },
