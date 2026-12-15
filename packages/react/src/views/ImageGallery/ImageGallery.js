@@ -23,19 +23,22 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
 
   useEffect(() => {
     const fetchAllImages = async () => {
-      const res = await RCInstance.getAllImages();
-      if (res) {
+      try {
+        const res = await RCInstance.getAllImages();
         if (res?.files) {
           setFiles(res.files);
           const fileIndex = res.files.findIndex(
             (file) => file._id === currentFileId
           );
           setCurrentFileIndex(fileIndex);
-          setLoading(false);
+        } else {
+          setImgFetchErr(true);
         }
-      } else {
-        setLoading(false);
+      } catch (err) {
+        console.error('Error fetching images:', err);
         setImgFetchErr(true);
+      } finally {
+        setLoading(false);
       }
     };
     fetchAllImages();

@@ -726,7 +726,7 @@ export default class EmbeddedChatApi {
       return await this._restRequest(`/v1/rooms.images?roomId=${this.rid}`);
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : err);
-      return err;
+      throw err;
     }
   }
 
@@ -847,7 +847,7 @@ export default class EmbeddedChatApi {
       });
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : String(err));
-      return err;
+      throw err;
     }
   }
 
