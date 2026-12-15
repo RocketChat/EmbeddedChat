@@ -21,6 +21,7 @@ export default class EmbeddedChatApi {
   private _connectPromise: Promise<void> | null = null;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
+  private _connectEpoch = 0;
 
   constructor(
     host: string,
@@ -245,10 +246,13 @@ export default class EmbeddedChatApi {
     if (this._connectPromise) {
       return this._connectPromise;
     }
-    this._connectPromise = this._doConnect(isChannelPrivate).finally(() => {
-      this._connectPromise = null;
+    const promise = this._doConnect(isChannelPrivate).finally(() => {
+      if (this._connectPromise === promise) {
+        this._connectPromise = null;
+      }
     });
-    return this._connectPromise;
+    this._connectPromise = promise;
+    return promise;
   }
 
   private _normalizeMessage(data: any) {
@@ -275,16 +279,28 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(isChannelPrivate = false) {
+    this.close(); // before connection, all previous subscriptions should be cancelled
+    const epoch = this._connectEpoch;
     try {
-      await this.close(); // before connection, all previous subscriptions should be cancelled
       await this.sdk.connection.connect();
-
+      if (epoch !== this._connectEpoch) {
+        return;
+      }
       const currentUser = (await this.auth.getCurrentUser()) as any;
+      if (epoch !== this._connectEpoch) {
+        return;
+      }
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
         await this.joinRoom(isChannelPrivate);
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
       }
 
       // Subscribe to room messages
@@ -362,7 +378,9 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      await this.close();
+      if (epoch === this._connectEpoch) {
+        this.close();
+      }
       throw err;
     }
   }
@@ -547,6 +565,8 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    this._connectEpoch++;
+    this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
     this.sdk.connection.close();
