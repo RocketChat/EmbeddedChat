@@ -508,7 +508,13 @@ export default class EmbeddedChatApi {
           data: { username: newUserName },
         });
       } catch (err: any) {
-        if (err?.errorType === "error-could-not-save-identity") {
+        const details =
+          typeof Response !== "undefined" &&
+          err instanceof Response &&
+          err.status === 400
+            ? await err.json().catch(() => null)
+            : err;
+        if (details?.errorType === "error-could-not-save-identity") {
           return await this.updateUserNameThroughSuggestion(userid);
         }
         console.error(err instanceof Error ? err.message : err);
