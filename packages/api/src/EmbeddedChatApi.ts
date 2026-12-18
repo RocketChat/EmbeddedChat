@@ -19,8 +19,11 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _closePromise: Promise<void> | null = null;
+  private _closingSocket: WebSocket | null = null;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
+  private _connectEpoch = 0;
 
   constructor(
     host: string,
@@ -245,10 +248,13 @@ export default class EmbeddedChatApi {
     if (this._connectPromise) {
       return this._connectPromise;
     }
-    this._connectPromise = this._doConnect(isChannelPrivate).finally(() => {
-      this._connectPromise = null;
+    const promise = this._doConnect(isChannelPrivate).finally(() => {
+      if (this._connectPromise === promise) {
+        this._connectPromise = null;
+      }
     });
-    return this._connectPromise;
+    this._connectPromise = promise;
+    return promise;
   }
 
   private _normalizeMessage(data: any) {
@@ -275,16 +281,34 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(isChannelPrivate = false) {
+    this.close(); // before connection, all previous subscriptions should be cancelled
+    const epoch = this._connectEpoch;
     try {
-      this.close(); // before connection, all previous subscriptions should be cancelled
+      if (this._closePromise) {
+        await this._closePromise;
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
+      }
       await this.sdk.connection.connect();
-
+      if (epoch !== this._connectEpoch) {
+        return;
+      }
       const currentUser = (await this.auth.getCurrentUser()) as any;
+      if (epoch !== this._connectEpoch) {
+        return;
+      }
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
         await this.joinRoom(isChannelPrivate);
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
       }
 
       // Subscribe to room messages
@@ -362,7 +386,10 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      if (epoch === this._connectEpoch) {
+        this.close();
+      }
+      throw err;
     }
   }
 
@@ -546,9 +573,46 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    this._connectEpoch++;
+    this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
-    this.sdk.connection.close();
+
+    const conn = this.sdk.connection as any;
+    const ws: WebSocket | undefined = conn?.ws;
+    conn?.close();
+
+    const closedState = ws?.CLOSED ?? 3;
+    if (
+      ws &&
+      ws.readyState !== closedState &&
+      typeof ws.addEventListener === "function"
+    ) {
+      if (this._closingSocket !== ws || !this._closePromise) {
+        let finished = false;
+        const closePromise = new Promise<void>((resolve) => {
+          const finish = () => {
+            finished = true;
+            if (this._closePromise === closePromise) {
+              this._closePromise = null;
+              this._closingSocket = null;
+            }
+            resolve();
+          };
+          ws.addEventListener("close", finish, { once: true });
+          if (ws.readyState === closedState) {
+            ws.removeEventListener("close", finish);
+            finish();
+          }
+        });
+        if (!finished) {
+          this._closingSocket = ws;
+          this._closePromise = closePromise;
+        }
+        return closePromise;
+      }
+      return this._closePromise;
+    }
   }
 
   async getMessages(
