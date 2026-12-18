@@ -281,11 +281,11 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(isChannelPrivate = false) {
-    const closePromise = this.close(); // before connection, all previous subscriptions should be cancelled
+    this.close(); // before connection, all previous subscriptions should be cancelled
     const epoch = this._connectEpoch;
     try {
-      if (closePromise) {
-        await closePromise;
+      if (this._closePromise) {
+        await this._closePromise;
         if (epoch !== this._connectEpoch) {
           return;
         }
@@ -589,9 +589,10 @@ export default class EmbeddedChatApi {
       typeof ws.addEventListener === "function"
     ) {
       if (this._closingSocket !== ws || !this._closePromise) {
-        this._closingSocket = ws;
+        let finished = false;
         const closePromise = new Promise<void>((resolve) => {
           const finish = () => {
+            finished = true;
             if (this._closePromise === closePromise) {
               this._closePromise = null;
               this._closingSocket = null;
@@ -604,7 +605,11 @@ export default class EmbeddedChatApi {
             finish();
           }
         });
-        this._closePromise = closePromise;
+        if (!finished) {
+          this._closingSocket = ws;
+          this._closePromise = closePromise;
+        }
+        return closePromise;
       }
       return this._closePromise;
     }
