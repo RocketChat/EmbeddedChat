@@ -36,6 +36,11 @@ import UiKitModal from '../ModalBlock/uiKit/UiKitModal';
 import useUiKitStore from '../../store/uiKitStore';
 import useUiKitActionManager from '../../hooks/uiKit/useUiKitActionManager';
 
+// The message list uses `flex-direction: column`, so the newest message is at
+// the bottom and scrollTop === 0 means the user is at the *top* (oldest).
+const isScrolledToBottom = (el) =>
+  !el || el.scrollHeight - el.scrollTop - el.clientHeight < 10;
+
 const ChatBody = ({
   anonymousMode,
   showRoles,
@@ -133,7 +138,7 @@ const ChatBody = ({
   const addMessage = useCallback(
     (message) => {
       if (message.u.username !== username) {
-        const isScrolledUp = messageListRef?.current?.scrollTop !== 0;
+        const isScrolledUp = !isScrolledToBottom(messageListRef?.current);
         if (isScrolledUp && !('pinned' in message) && !('starred' in message)) {
           setOtherUserMessage(true);
           // Track the first unread message (only set if not already tracking)
@@ -260,7 +265,7 @@ const ChatBody = ({
       }
     }
 
-    const isAtBottom = messageListRef?.current?.scrollTop === 0;
+    const isAtBottom = isScrolledToBottom(messageListRef?.current);
     if (isAtBottom) {
       setPopupVisible(false);
       setIsUserScrolledUp(false);
