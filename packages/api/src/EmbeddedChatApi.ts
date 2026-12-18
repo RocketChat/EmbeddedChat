@@ -19,6 +19,8 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _closePromise: Promise<void> | null = null;
+  private _closingSocket: WebSocket | null = null;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
   private _connectEpoch = 0;
@@ -279,9 +281,15 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(isChannelPrivate = false) {
-    this.close(); // before connection, all previous subscriptions should be cancelled
+    const closePromise = this.close(); // before connection, all previous subscriptions should be cancelled
     const epoch = this._connectEpoch;
     try {
+      if (closePromise) {
+        await closePromise;
+        if (epoch !== this._connectEpoch) {
+          return;
+        }
+      }
       await this.sdk.connection.connect();
       if (epoch !== this._connectEpoch) {
         return;
@@ -569,7 +577,37 @@ export default class EmbeddedChatApi {
     this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
-    this.sdk.connection.close();
+
+    const conn = this.sdk.connection as any;
+    const ws: WebSocket | undefined = conn?.ws;
+    conn?.close();
+
+    const closedState = ws?.CLOSED ?? 3;
+    if (
+      ws &&
+      ws.readyState !== closedState &&
+      typeof ws.addEventListener === "function"
+    ) {
+      if (this._closingSocket !== ws || !this._closePromise) {
+        this._closingSocket = ws;
+        const closePromise = new Promise<void>((resolve) => {
+          const finish = () => {
+            if (this._closePromise === closePromise) {
+              this._closePromise = null;
+              this._closingSocket = null;
+            }
+            resolve();
+          };
+          ws.addEventListener("close", finish, { once: true });
+          if (ws.readyState === closedState) {
+            ws.removeEventListener("close", finish);
+            finish();
+          }
+        });
+        this._closePromise = closePromise;
+      }
+      return this._closePromise;
+    }
   }
 
   async getMessages(
