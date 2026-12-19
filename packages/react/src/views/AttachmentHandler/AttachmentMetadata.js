@@ -1,7 +1,48 @@
-import React from 'react';
+import React, { useContext, useState } from 'react';
 import { css } from '@emotion/react';
-import { ActionButton, Box, Tooltip } from '@embeddedchat/ui-elements';
+import PropTypes from 'prop-types';
+import {
+  ActionButton,
+  Box,
+  Tooltip,
+  useToastBarDispatch,
+} from '@embeddedchat/ui-elements';
 import { Markdown } from '../Markdown';
+import RCContext from '../../context/RCInstance';
+import {
+  fetchProtectedMediaResult,
+  isProtectedFileUpload,
+  resolveMediaUrl,
+} from '../../hooks/useAuthenticatedMediaUrl';
+
+const triggerBlobDownload = (blob, filename) => {
+  const downloadUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = downloadUrl;
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(downloadUrl);
+};
+
+const triggerExternalDownload = (url, filename) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  const anchor = document.createElement('a');
+  anchor.href = parsed.toString();
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  return true;
+};
 
 const AttachmentMetadata = ({
   attachment,
@@ -11,21 +52,132 @@ const AttachmentMetadata = ({
   onExpandCollapseClick,
   isExpanded,
 }) => {
-  const handleDownload = async () => {
-    try {
-      const response = await fetch(url);
-      const data = await response.blob();
-      const downloadUrl = URL.createObjectURL(data);
-      const anchor = document.createElement('a');
-      anchor.href = downloadUrl;
-      anchor.download = attachment?.title || 'download';
+  const { RCInstance } = useContext(RCContext);
+  const dispatchToastMessage = useToastBarDispatch();
+  const [isDownloading, setIsDownloading] = useState(false);
 
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(downloadUrl);
+  const handleDownload = async () => {
+    const sourceUrl =
+      attachment?.title_link ||
+      attachment?.image_url ||
+      attachment?.audio_url ||
+      attachment?.video_url ||
+      url;
+
+    if (!sourceUrl || isDownloading) {
+      return;
+    }
+
+    setIsDownloading(true);
+    try {
+      const host = RCInstance?.getHost?.() || '';
+      const resolvedUrl = resolveMediaUrl(sourceUrl, host);
+      const isProtected = isProtectedFileUpload(sourceUrl, host);
+      const token =
+        RCInstance?.auth?.currentUser?.authToken ||
+        RCInstance?.auth?.currentUser?.data?.authToken ||
+        RCInstance?.token ||
+        null;
+      const userId =
+        RCInstance?.auth?.currentUser?.userId ||
+        RCInstance?.auth?.currentUser?.data?.userId ||
+        RCInstance?.auth?.currentUser?._id ||
+        RCInstance?.userId ||
+        null;
+
+      const filename = attachment?.title || 'download';
+
+      const fetchExternalOrFallback = async (externalUrl) => {
+        try {
+          const response = await fetch(externalUrl, { redirect: 'error' });
+          if (!response.ok) {
+            if (response.status === 401 || response.status === 403) {
+              dispatchToastMessage({
+                type: 'error',
+                message:
+                  'Access denied. You do not have permission to download this file.',
+              });
+            } else {
+              dispatchToastMessage({
+                type: 'error',
+                message: `Download failed with status ${response.status}`,
+              });
+            }
+            return;
+          }
+          const blob = await response.blob();
+          triggerBlobDownload(blob, filename);
+        } catch (fetchErr) {
+          // If cross-origin storage (e.g. S3/GCS) omits CORS headers, fetch throws
+          // TypeError; fall back to opening the validated external URL directly.
+          // Never fall back for unauthenticated Rocket.Chat /file-upload/ URLs.
+          if (
+            fetchErr?.name === 'TypeError' &&
+            !isProtectedFileUpload(externalUrl, host)
+          ) {
+            const opened = triggerExternalDownload(externalUrl, filename);
+            if (opened) {
+              return;
+            }
+          }
+          throw fetchErr;
+        }
+      };
+
+      if (isProtected && token && userId) {
+        const result = await fetchProtectedMediaResult({
+          url: resolvedUrl,
+          token,
+          userId,
+        });
+        if (result.kind === 'blob') {
+          triggerBlobDownload(result.blob, filename);
+        } else {
+          await fetchExternalOrFallback(result.url);
+        }
+      } else if (/^https?:\/\//i.test(sourceUrl)) {
+        await fetchExternalOrFallback(sourceUrl);
+      } else {
+        const response = await fetch(sourceUrl);
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            dispatchToastMessage({
+              type: 'error',
+              message:
+                'Access denied. You do not have permission to download this file.',
+            });
+          } else {
+            dispatchToastMessage({
+              type: 'error',
+              message: `Download failed with status ${response.status}`,
+            });
+          }
+          return;
+        }
+        const blob = await response.blob();
+        triggerBlobDownload(blob, filename);
+      }
     } catch (error) {
       console.error('Error downloading the file:', error);
+      if (error?.status === 401 || error?.status === 403) {
+        dispatchToastMessage({
+          type: 'error',
+          message:
+            'Access denied. You do not have permission to download this file.',
+        });
+      } else if (error?.status) {
+        dispatchToastMessage({
+          type: 'error',
+          message: `Download failed with status ${error.status}`,
+        });
+      } else {
+        dispatchToastMessage({
+          type: 'error',
+          message: 'Error downloading the file. Please try again.',
+        });
+      }
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -158,12 +310,22 @@ const AttachmentMetadata = ({
               icon="download"
               size="small"
               onClick={handleDownload}
+              disabled={isDownloading}
             />
           </Tooltip>
         </Box>
       </Box>
     </Box>
   );
+};
+
+AttachmentMetadata.propTypes = {
+  attachment: PropTypes.object,
+  url: PropTypes.string,
+  variantStyles: PropTypes.object,
+  msg: PropTypes.any,
+  onExpandCollapseClick: PropTypes.func,
+  isExpanded: PropTypes.bool,
 };
 
 export default AttachmentMetadata;
