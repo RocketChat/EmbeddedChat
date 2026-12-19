@@ -54,21 +54,15 @@ Ensure that the "Enable CORS" option is turned on in your Rocket.Chat server. Yo
   corepack enable
   ```
 
-#### Install Dependencies
+#### Install Dependencies and Build Packages
 
-Install all necessary dependencies by navigating to the root directory of `EmbeddedChat` and running:
+From the repository root, run:
 
 ```bash
 yarn
 ```
 
-#### Build Packages
-
-After installing dependencies, build the packages (`auth`, `api`, and `react`) by running the following command in the root directory:
-
-```bash
-yarn build
-```
+The root `postinstall` script runs `yarn build` automatically. Once installation completes, you can start Storybook. To rebuild the workspace packages later without reinstalling dependencies, run `yarn build` from the repository root.
 
 #### Starting Storybook for React
 
