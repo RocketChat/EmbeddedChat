@@ -57,15 +57,22 @@ const AttachmentMetadata = ({
   const [isDownloading, setIsDownloading] = useState(false);
 
   const handleDownload = async () => {
-    if (!url || isDownloading) {
+    const sourceUrl =
+      attachment?.title_link ||
+      attachment?.image_url ||
+      attachment?.audio_url ||
+      attachment?.video_url ||
+      url;
+
+    if (!sourceUrl || isDownloading) {
       return;
     }
 
     setIsDownloading(true);
     try {
       const host = RCInstance?.getHost?.() || '';
-      const resolvedUrl = resolveMediaUrl(url, host);
-      const isProtected = isProtectedFileUpload(url, host);
+      const resolvedUrl = resolveMediaUrl(sourceUrl, host);
+      const isProtected = isProtectedFileUpload(sourceUrl, host);
       const token =
         RCInstance?.auth?.currentUser?.authToken ||
         RCInstance?.auth?.currentUser?.data?.authToken ||
@@ -128,10 +135,10 @@ const AttachmentMetadata = ({
         } else {
           await fetchExternalOrFallback(result.url);
         }
-      } else if (/^https?:\/\//i.test(url)) {
-        await fetchExternalOrFallback(url);
+      } else if (/^https?:\/\//i.test(sourceUrl)) {
+        await fetchExternalOrFallback(sourceUrl);
       } else {
-        const response = await fetch(url);
+        const response = await fetch(sourceUrl);
         if (!response.ok) {
           if (response.status === 401 || response.status === 403) {
             dispatchToastMessage({

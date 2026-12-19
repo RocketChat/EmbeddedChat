@@ -228,7 +228,36 @@ export const fetchProtectedMediaResult = async ({
   const contentType = response.headers?.get?.('content-type') || '';
   if (contentType.includes('application/json')) {
     const payload = await response.json();
-    const redirectUrl = payload?.redirectUrl || payload?.url;
+    const redirectUrl = payload?.redirectUrl ?? payload?.url;
+    if (redirectUrl === false) {
+      // Storage backend (e.g. GridFS or local filesystem) does not use signed
+      // redirects; fetch the original URL without replyWithRedirectUrl=true.
+      const directUrl = new URL(url);
+      directUrl.searchParams.delete('replyWithRedirectUrl');
+      const directResponse = await fetch(directUrl.toString(), {
+        method: 'GET',
+        headers: {
+          'X-Auth-Token': token,
+          'X-User-Id': userId,
+        },
+        redirect: 'error',
+        signal,
+      });
+
+      if (!directResponse.ok) {
+        const error = new Error(
+          `Media fetch failed with status ${directResponse.status}`
+        );
+        error.status = directResponse.status;
+        throw error;
+      }
+
+      return {
+        kind: 'blob',
+        blob: await directResponse.blob(),
+      };
+    }
+
     if (!redirectUrl || typeof redirectUrl !== 'string') {
       throw new Error('Missing redirect URL in media response');
     }
@@ -395,9 +424,14 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         return;
       }
 
-      // Cancel previous in-flight fetch for this hook instance
+      // Cancel previous in-flight fetch for this hook instance and immediately
+      // revoke/clear any previous session's media URL before loading the new session.
       if (activeController) {
         activeController.abort();
+      }
+      if (isMounted) {
+        cleanupActiveBlobUrl();
+        setMediaUrl('');
       }
       activeController = new AbortController();
       const { signal } = activeController;
