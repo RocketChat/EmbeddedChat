@@ -187,11 +187,21 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     RCInstance.getCommandsList()
       .then((response) => setCommands(response.commands || []))
       .catch(console.error);
+  }, [RCInstance, isUserAuthenticated]);
 
-    RCInstance.getChannelMembers(isChannelPrivate)
+  useEffect(() => {
+    if (!isUserAuthenticated || channelInfo?._id !== RCInstance.rid) return;
+    RCInstance.getChannelMembers(channelInfo.t || isChannelPrivate)
       .then((channelMembers) => setMembersHandler(channelMembers.members || []))
       .catch(console.error);
-  }, [RCInstance, isUserAuthenticated, isChannelPrivate, setMembersHandler]);
+  }, [
+    RCInstance,
+    isUserAuthenticated,
+    channelInfo?._id,
+    channelInfo?.t,
+    isChannelPrivate,
+    setMembersHandler,
+  ]);
 
   useEffect(() => {
     if (!aiAdapter) {
