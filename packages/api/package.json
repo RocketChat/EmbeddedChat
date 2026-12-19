@@ -7,7 +7,7 @@
   "typings": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "../../node_modules/.bin/esbuild src/EmbeddedChatApi.test.mjs --bundle --platform=node --format=esm --alias:@embeddedchat/auth=../auth/dist/index.mjs --external:@rocket.chat/ddp-client --external:@rocket.chat/emitter --outfile=.test-bundle.mjs && node --test .test-bundle.mjs; EXIT=$?; rm -f .test-bundle.mjs; exit $EXIT",
     "build": "rollup -c",
     "dev": "yarn parcel playground/index.html",
     "format": "prettier --write 'src/'",
