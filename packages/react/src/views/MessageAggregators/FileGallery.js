@@ -10,6 +10,7 @@ const FileGallery = () => {
   const viewType = variantOverrides.viewType || 'Sidebar';
 
   const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
+  const channelInfo = useChannelStore((state) => state.channelInfo);
   const messages = useMessageStore((state) => state.messages);
 
   const [text, setText] = useState('');
@@ -45,7 +46,10 @@ const FileGallery = () => {
 
     const fetchFiles = async () => {
       const typeGroup = selectedFilter === 'all' ? '' : selectedFilter;
-      const res = await RCInstance.getAllFiles(isChannelPrivate, typeGroup);
+      const res = await RCInstance.getAllFiles(
+        channelInfo?.t || isChannelPrivate,
+        typeGroup
+      );
       if (requestId !== requestSequence.current) return;
 
       if (Array.isArray(res?.files)) {
@@ -61,7 +65,7 @@ const FileGallery = () => {
     return () => {
       requestSequence.current += 1;
     };
-  }, [RCInstance, isChannelPrivate, messages, selectedFilter]);
+  }, [RCInstance, isChannelPrivate, channelInfo?.t, messages, selectedFilter]);
 
   const handleFilterSelect = (val) => {
     if (val === selectedFilter) return;
