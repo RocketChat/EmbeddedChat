@@ -61,6 +61,12 @@ export class GeminiAdapter extends BaseAIAdapter {
       }
     }
 
+    // Gemini rejects a conversation whose first turn is a model turn, which
+    // happens whenever the history window starts with an assistant message.
+    while (contents.length > 0 && contents[0].role === "model") {
+      contents.shift();
+    }
+
     const currentRole = "user";
     const lastContent = contents[contents.length - 1];
     if (lastContent && lastContent.role === currentRole) {
