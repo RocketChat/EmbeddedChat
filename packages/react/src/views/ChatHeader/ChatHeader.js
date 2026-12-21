@@ -271,7 +271,9 @@ const ChatHeader = ({
       );
 
       if (permissionRes.success && channelRolesRes.success) {
-        const postMsgRoles = permissionRes.update[140]?.roles || [];
+        const postMsgRoles =
+          permissionRes.update.find(({ _id }) => _id === 'post-readonly')
+            ?.roles || [];
         const channelLevelRoles = channelRolesRes.roles
           .filter((chRole) => chRole.u?._id === authenticatedUserId)
           .flatMap((chRole) => chRole.roles);
