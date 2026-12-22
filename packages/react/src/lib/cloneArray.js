@@ -5,7 +5,7 @@
  */
 const cloneArray = (array) => {
   const newArray = [...array].map((item) =>
-    typeof item === 'object' ? { ...item } : item
+    item !== null && typeof item === 'object' ? { ...item } : item
   );
   return newArray;
 };

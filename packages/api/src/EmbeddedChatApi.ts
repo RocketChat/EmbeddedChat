@@ -450,6 +450,9 @@ export default class EmbeddedChatApi {
     typingUser: string;
     isTyping: boolean;
   }) {
+    if (typingUser === undefined || typingUser === null) {
+      return;
+    }
     // move user to front if typing else remove it.
     const idx = this.typingUsers.indexOf(typingUser);
     if (idx !== -1) {
