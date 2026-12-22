@@ -18,12 +18,17 @@ export class AuthTokenEndpoint extends ApiEndpoint {
 
     private async generateHeaders(
         read: IRead,
-        methods: string
+        methods: string,
+        origin?: string
     ): Promise<Record<string, string>> {
         const allowedOrigins = await getAllowedOrigins(read);
+        const allowedOrigin =
+            origin && allowedOrigins.includes(origin)
+                ? origin
+                : allowedOrigins[0] ?? "*";
         return {
             "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Origin": allowedOrigins,
+            "Access-Control-Allow-Origin": allowedOrigin,
             "Access-Control-Allow-Methods": methods,
             "Access-Control-Allow-Headers": "Content-Type",
         };
@@ -45,7 +50,11 @@ export class AuthTokenEndpoint extends ApiEndpoint {
                 message: "Token set successfully.",
             },
             headers: {
-                ...(await this.generateHeaders(read, "POST")),
+                ...(await this.generateHeaders(
+                    read,
+                    "POST",
+                    request.headers?.origin
+                )),
                 "Set-Cookie": `ec-token=${token}; Max-Age=${
                     24 * 60 * 60
                 }; Path=/; HttpOnly; SameSite=None; Secure`,
@@ -61,7 +70,11 @@ export class AuthTokenEndpoint extends ApiEndpoint {
         http: IHttp,
         persis: IPersistence
     ): Promise<IApiResponse> {
-        const headers = await this.generateHeaders(read, "GET");
+        const headers = await this.generateHeaders(
+            read,
+            "GET",
+            request.headers?.origin
+        );
         const cookieHeader = request.headers.cookie;
 
         if (!cookieHeader) {
@@ -105,7 +118,11 @@ export class AuthTokenEndpoint extends ApiEndpoint {
                 message: "Token unset successfully.",
             },
             headers: {
-                ...(await this.generateHeaders(read, "DELETE")),
+                ...(await this.generateHeaders(
+                    read,
+                    "DELETE",
+                    request.headers?.origin
+                )),
                 "Set-Cookie":
                     "ec-token=; Max-Age=0; Path=/; HttpOnly; SameSite=None; Secure",
             },
@@ -124,7 +141,8 @@ export class AuthTokenEndpoint extends ApiEndpoint {
             status: 200,
             headers: await this.generateHeaders(
                 read,
-                "GET, POST, DELETE, OPTIONS"
+                "GET, POST, DELETE, OPTIONS",
+                request.headers?.origin
             ),
         };
     }
