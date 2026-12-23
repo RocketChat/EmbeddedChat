@@ -508,10 +508,13 @@ export default class EmbeddedChatApi {
           data: { username: newUserName },
         });
       } catch (err: any) {
-        if (err?.errorType === "error-could-not-save-identity") {
+        // sdk.rest.send() rejects a 400 with the raw Response, so read the body to get errorType.
+        const error =
+          err instanceof Response ? await err.json().catch(() => ({})) : err;
+        if (error?.errorType === "error-could-not-save-identity") {
           return await this.updateUserNameThroughSuggestion(userid);
         }
-        console.error(err instanceof Error ? err.message : err);
+        console.error(err instanceof Error ? err.message : error);
       }
     } else {
       return this.updateUserNameThroughSuggestion(userid);
