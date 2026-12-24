@@ -83,21 +83,14 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
   const [isAiAvailable, setIsAiAvailable] = useState(false);
   const [isDraftRestored, setIsDraftRestored] = useState(false);
 
-  const {
-    isUserAuthenticated,
-    canSendMsg,
-    setIsUserAuthenticated,
-    username,
-    userId,
-    name,
-  } = useUserStore((state) => ({
-    isUserAuthenticated: state.isUserAuthenticated,
-    canSendMsg: state.canSendMsg,
-    setIsUserAuthenticated: state.setIsUserAuthenticated,
-    username: state.username,
-    userId: state.userId,
-    name: state.name,
-  }));
+  const { isUserAuthenticated, canSendMsg, username, userId, name } =
+    useUserStore((state) => ({
+      isUserAuthenticated: state.isUserAuthenticated,
+      canSendMsg: state.canSendMsg,
+      username: state.username,
+      userId: state.userId,
+      name: state.name,
+    }));
 
   const {
     isChannelPrivate,
@@ -303,15 +296,6 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     setData(file);
   };
 
-  const handleSendError = async (errorMessage) => {
-    await RCInstance.logout();
-    setIsUserAuthenticated(false);
-    dispatchToastMessage({
-      type: 'error',
-      message: errorMessage,
-    });
-  };
-
   const onJoin = async () => {
     if (!isUserAuthenticated) {
       if (ECOptions.authFlow === 'OAUTH') {
@@ -425,17 +409,21 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
   };
 
   const handleEditMessage = async (message) => {
-    messageRef.current.value = '';
-    setDisableButton(true);
     const editMessageId = editMessage._id;
-    setEditMessage({});
 
     const res = await RCInstance.updateMessage(
       editMessageId,
       message.replace(/\n/g, '\\n')
     );
-    if (!res.success) {
-      handleSendError('Error editing message, login again');
+    if (!res?.success) {
+      dispatchToastMessage({
+        type: 'error',
+        message: 'Failed to edit message',
+      });
+      return;
+    }
+    if (useMessageStore.getState().editMessage._id === editMessageId) {
+      setEditMessage({});
     }
   };
 
