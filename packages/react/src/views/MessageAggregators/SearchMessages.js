@@ -1,5 +1,4 @@
-import React, { useState, useContext, useEffect, useCallback } from 'react';
-import debounce from 'lodash/debounce';
+import React, { useState, useContext, useEffect, useRef } from 'react';
 import { useComponentOverrides } from '@embeddedchat/ui-elements';
 import RCContext from '../../context/RCInstance';
 import { MessageAggregator } from './common/MessageAggregator';
@@ -10,35 +9,33 @@ const SearchMessages = () => {
   const { RCInstance } = useContext(RCContext);
   const [text, setText] = useState('');
   const [messageList, setMessageList] = useState([]);
+  const latestRequest = useRef(0);
 
   const handleInputChange = (e) => {
+    latestRequest.current += 1;
     setText(e.target.value);
   };
 
-  const searchMessages = useCallback(async () => {
-    const { messages } = await RCInstance.getSearchMessages(text);
-    setMessageList(messages);
-  }, [text, RCInstance]);
-
-  const debouncedSearch = useCallback(
-    debounce(async () => {
-      await searchMessages();
-    }, 500),
-    [searchMessages]
-  );
-
   useEffect(() => {
+    const requestId = latestRequest.current + 1;
+    latestRequest.current = requestId;
     if (!text.trim()) {
-      if (messageList.length > 0) {
-        setMessageList([]);
-      }
-    } else {
-      debouncedSearch();
+      setMessageList([]);
+      return undefined;
     }
+
+    const timeoutId = setTimeout(async () => {
+      const { messages } = await RCInstance.getSearchMessages(text);
+      if (latestRequest.current === requestId) {
+        setMessageList(messages);
+      }
+    }, 500);
+
     return () => {
-      debouncedSearch.cancel();
+      clearTimeout(timeoutId);
+      latestRequest.current += 1;
     };
-  }, [text, debouncedSearch, messageList.length]);
+  }, [text, RCInstance]);
 
   return (
     <MessageAggregator
