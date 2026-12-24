@@ -139,4 +139,20 @@ describe('Editing a message', () => {
     expect(useMessageStore.getState().editMessage).toBe(other);
     expect(composer().value).toBe('other');
   });
+
+  test('keeps text typed into the same edit while it is saved', async () => {
+    let finishSave;
+    RCInstance.updateMessage.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+    );
+
+    await saveEdit('hello');
+    composer().value = 'hello again';
+    await act(async () => finishSave({ success: true }));
+
+    expect(useMessageStore.getState().editMessage).toBe(original);
+    expect(composer().value).toBe('hello again');
+  });
 });

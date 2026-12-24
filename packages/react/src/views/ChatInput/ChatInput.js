@@ -422,7 +422,12 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
       });
       return;
     }
-    if (useMessageStore.getState().editMessage._id === editMessageId) {
+    const composer = messageRef.current;
+    const isUnchanged = !composer || composer.value.trim() === message;
+    if (
+      isUnchanged &&
+      useMessageStore.getState().editMessage._id === editMessageId
+    ) {
       setEditMessage({});
     }
   };
