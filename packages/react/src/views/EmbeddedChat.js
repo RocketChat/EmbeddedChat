@@ -116,6 +116,7 @@ const EmbeddedChat = (props) => {
 
   const setIsLoginIn = useLoginStore((state) => state.setIsLoginIn);
   const setMessages = useMessageStore((state) => state.setMessages);
+  const leaveConversation = useMessageStore((state) => state.leaveConversation);
 
   if (isClosable && !setClosableState) {
     throw Error(
@@ -154,6 +155,7 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName(null);
     setAuthenticatedUserRoles([]);
     setMessages([]);
+    leaveConversation();
 
     setRCInstance(newRCInstance);
     oldRCInstance.close().catch((e) => console.error(e?.message || e));
@@ -168,6 +170,7 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName,
     setAuthenticatedUserRoles,
     setMessages,
+    leaveConversation,
   ]);
 
   useEffect(
@@ -219,6 +222,7 @@ const EmbeddedChat = (props) => {
         // Close the DDP connection on logout so the next login gets a fresh connection.
         RCInstance.close().catch(console.error);
         setIsUserAuthenticated(false);
+        leaveConversation();
       }
     };
     RCInstance.auth.onAuthChange(handleAuthChange);
@@ -235,6 +239,7 @@ const EmbeddedChat = (props) => {
     setIsUserAuthenticated,
     setAuthenticatedAvatarUrl,
     setAuthenticatedUsername,
+    leaveConversation,
   ]);
 
   useEffect(() => {

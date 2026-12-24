@@ -127,6 +127,11 @@ const useMessageStore = create((set, get) => ({
       threadMessages: [],
     }));
   },
+  // The open thread, edit and quotes belong to one room and one user.
+  leaveConversation: () => {
+    get().closeThread();
+    set(() => ({ editMessage: {}, quoteMessage: [] }));
+  },
   setDeleteMessageRoles: (deleteMessageRoles) =>
     set((state) => ({ ...state, deleteMessageRoles })),
   setDeleteOwnMessageRoles: (deleteOwnMessageRoles) =>
