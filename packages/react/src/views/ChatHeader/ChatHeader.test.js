@@ -54,7 +54,7 @@ function createInstance(rid, overrides = {}) {
     })),
     permissionInfo: jest.fn(async () => ({
       success: true,
-      update: { 140: { roles: ['owner'] } },
+      update: [{ _id: 'post-readonly', roles: ['owner'] }],
     })),
     getChannelRoles: jest.fn(async () => ({ success: true, roles: [] })),
     getSettings: jest.fn(async () => ({ settings: [] })),
@@ -156,7 +156,7 @@ describe('ChatHeader room switching state resets', () => {
       })),
       permissionInfo: jest.fn(async () => ({
         success: true,
-        update: { 140: { roles: ['admin'] } },
+        update: [{ _id: 'post-readonly', roles: ['admin'] }],
       })),
     });
 
@@ -169,7 +169,7 @@ describe('ChatHeader room switching state resets', () => {
     await act(async () => {
       stalePermissions.resolve({
         success: true,
-        update: { 140: { roles: ['user'] } },
+        update: [{ _id: 'post-readonly', roles: ['user'] }],
       });
     });
 
