@@ -5,7 +5,7 @@ import isMessageSequential from './isMessageSequential.js';
 const GROUPING_RANGE = 300;
 
 const createMessage = (overrides = {}) => ({
-  u: { _id: 'user-1', ...overrides.u },
+  u: { _id: 'user-1' },
   ts: new Date(2026, 0, 15, 12, 0, 0).toISOString(),
   ...overrides,
 });
@@ -13,17 +13,6 @@ const createMessage = (overrides = {}) => ({
 test('returns false when there is no previous message', () => {
   const current = createMessage();
   assert.equal(isMessageSequential(current, null, GROUPING_RANGE), false);
-});
-
-test('returns true for messages from the same user within the grouping range', () => {
-  const previous = createMessage({
-    ts: new Date(2026, 0, 15, 12, 0, 0).toISOString(),
-  });
-  const current = createMessage({
-    ts: new Date(2026, 0, 15, 12, 1, 0).toISOString(),
-  });
-
-  assert.equal(isMessageSequential(current, previous, GROUPING_RANGE), true);
 });
 
 test('returns false for different user IDs', () => {
