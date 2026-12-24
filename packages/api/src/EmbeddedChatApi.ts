@@ -29,6 +29,7 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _closeCount = 0;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
 
@@ -301,10 +302,11 @@ export default class EmbeddedChatApi {
     if (this._connectPromise) {
       return this._connectPromise;
     }
-    this._connectPromise = this._doConnect(isChannelPrivate).finally(() => {
-      this._connectPromise = null;
+    const connectPromise = this._doConnect(isChannelPrivate).finally(() => {
+      if (this._connectPromise === connectPromise) this._connectPromise = null;
     });
-    return this._connectPromise;
+    this._connectPromise = connectPromise;
+    return connectPromise;
   }
 
   private _normalizeMessage(data: any) {
@@ -331,9 +333,18 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(isChannelPrivate = false) {
+    this.close(); // before connection, all previous subscriptions should be cancelled
+    // A close() while this waits ends this attempt, so that it does not touch
+    // the connection of a later connect().
+    const closeCount = this._closeCount;
+    const isClosed = () => this._closeCount !== closeCount;
     try {
-      this.close(); // before connection, all previous subscriptions should be cancelled
-      await this.sdk.connection.connect();
+      // The SDK's promise only covers the first attempt, not the retries.
+      await new Promise<void>((resolve, reject) => {
+        this._connection.once("connected", () => resolve());
+        this._connection.connect().catch(reject);
+      });
+      if (isClosed()) return;
 
       const currentUser = (await this.auth.getCurrentUser()) as any;
       const token = currentUser?.authToken || currentUser?.data?.authToken;
@@ -342,6 +353,7 @@ export default class EmbeddedChatApi {
         await this.sdk.account.loginWithToken(token);
         await this.joinRoom(isChannelPrivate);
       }
+      if (isClosed()) return;
 
       // Subscribe to room messages
       const roomMsgSub = this.sdk.stream(
@@ -418,7 +430,7 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      if (!isClosed()) this.close();
     }
   }
 
@@ -602,6 +614,8 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    this._closeCount += 1;
+    this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
     const connection = this._connection;

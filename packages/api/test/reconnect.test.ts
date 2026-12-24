@@ -183,3 +183,56 @@ test("stays closed when close() is called during a retry delay", async () => {
   await wait(120);
   assert.equal(sockets.length, 1);
 });
+
+test("connects again after close() during the handshake", async () => {
+  server.answers = false;
+  api.connect();
+  await wait(1);
+  await api.close();
+  server.answers = true;
+  api.connect();
+  await wait(10);
+
+  assert.equal(openSockets().length, 1);
+  assert.ok(canReceiveMessages());
+});
+
+test("receives messages when the server comes up after connect()", async () => {
+  server.up = false;
+  let done = false;
+  api.connect().then(() => {
+    done = true;
+  });
+  await wait(5);
+  server.up = true;
+  await wait(30);
+
+  assert.ok(done);
+  assert.equal(openSockets().length, 1);
+  assert.ok(canReceiveMessages());
+});
+
+test("receives each message once after close() while the room is joined", async () => {
+  let join = () => {};
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      join = () => resolve(new Response("{}"));
+    });
+  api.connect();
+  await wait(1);
+  await api.close();
+  globalThis.fetch = async () => new Response("{}");
+  api.connect();
+  join();
+  await new Promise((resolve) => setImmediate(resolve));
+  const connected = api.connect();
+  await wait(1);
+  await connected;
+
+  assert.equal(sockets.length, 3);
+  const names = openSockets()[0].subscriptions.map(({ name }) => name);
+  assert.equal(
+    names.filter((name) => name === "stream-room-messages").length,
+    1
+  );
+});
