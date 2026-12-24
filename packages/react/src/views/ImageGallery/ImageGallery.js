@@ -12,6 +12,51 @@ import { useRCContext } from '../../context/RCInstance';
 import { Swiper, SwiperSlide } from './Swiper';
 import getImageGalleryStyles from './ImageGallery.styles';
 
+export const sortFilesChronologically = (rawFiles = []) => {
+  if (!Array.isArray(rawFiles)) {
+    return [];
+  }
+  const validFiles = rawFiles.filter((file) => Boolean(file?._id));
+  // Rocket.Chat /v1/rooms.images returns newest-first; reverse to oldest-first
+  // so slide order matches the chat message timeline (oldest top -> newest bottom).
+  const reversed = [...validFiles].reverse();
+  return reversed.sort((a, b) => {
+    const timeA = Date.parse(a?.uploadedAt || a?.ts || '');
+    const timeB = Date.parse(b?.uploadedAt || b?.ts || '');
+    if (Number.isFinite(timeA) && Number.isFinite(timeB)) {
+      return timeA - timeB;
+    }
+    return 0;
+  });
+};
+
+const GallerySlideImage = ({ url, imageStyle, fallbackColor }) => {
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [url]);
+
+  if (!url || hasError) {
+    return (
+      <Box
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '8px',
+          color: fallbackColor,
+        }}
+      >
+        <Icon name="image" size="2.5rem" />
+        <Box is="span">Unable to load image</Box>
+      </Box>
+    );
+  }
+
+  return <img src={url} css={imageStyle} onError={() => setHasError(true)} />;
+};
+
 const ImageGallery = ({ currentFileId, setShowGallery }) => {
   const { theme } = useTheme();
   const styles = getImageGalleryStyles(theme);
@@ -22,12 +67,17 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
   const [imgFetchErr, setImgFetchErr] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
     const fetchAllImages = async () => {
       const res = await RCInstance.getAllImages();
+      if (!isMounted) {
+        return;
+      }
       if (res) {
         if (res?.files) {
-          setFiles(res.files);
-          const fileIndex = res.files.findIndex(
+          const orderedFiles = sortFilesChronologically(res.files);
+          setFiles(orderedFiles);
+          const fileIndex = orderedFiles.findIndex(
             (file) => file._id === currentFileId
           );
           setCurrentFileIndex(fileIndex);
@@ -39,6 +89,9 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
       }
     };
     fetchAllImages();
+    return () => {
+      isMounted = false;
+    };
   }, [RCInstance, setFiles, setCurrentFileIndex, currentFileId]);
 
   return (
@@ -57,7 +110,7 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
           </Box>
         )}
 
-        {imgFetchErr || currentFileIndex === -1 ? (
+        {!loading && (imgFetchErr || currentFileIndex === -1) && (
           <Box
             css={styles.fetchErrorContainer}
             style={{
@@ -92,26 +145,34 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
               Close
             </Button>
           </Box>
-        ) : (
-          <Box css={styles.swiperContainer}>
-            <Swiper
-              navigation
-              pagination={{ clickable: true }}
-              keyboard
-              initialSlide={currentFileIndex}
-              injectStyles={[styles.swiperInject]}
-            >
-              {files.map(({ _id, url }) => (
-                <SwiperSlide key={_id}>
-                  <Box css={styles.imageContainer}>
-                    <img src={url} css={styles.image} />
-                  </Box>
-                </SwiperSlide>
-              ))}
-            </Swiper>
-            )
-          </Box>
         )}
+
+        {!loading &&
+          !imgFetchErr &&
+          currentFileIndex >= 0 &&
+          files.length > 0 && (
+            <Box css={styles.swiperContainer}>
+              <Swiper
+                navigation
+                pagination={{ clickable: true }}
+                keyboard
+                initialSlide={currentFileIndex}
+                injectStyles={[styles.swiperInject]}
+              >
+                {files.map(({ _id, url }) => (
+                  <SwiperSlide key={_id}>
+                    <Box css={styles.imageContainer}>
+                      <GallerySlideImage
+                        url={url}
+                        imageStyle={styles.image}
+                        fallbackColor={theme.colors.primaryForeground}
+                      />
+                    </Box>
+                  </SwiperSlide>
+                ))}
+              </Swiper>
+            </Box>
+          )}
       </Box>
     </ReactPortal>
   );
