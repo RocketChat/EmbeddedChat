@@ -6,37 +6,25 @@ const getDraftKey = (roomId, threadId, userId, host) => {
 };
 
 export function getDraftMessage(roomId, threadId, userId, host) {
-  try {
-    if (typeof localStorage !== 'undefined' && roomId) {
-      return localStorage.getItem(getDraftKey(roomId, threadId, userId, host));
-    }
-  } catch {
-    return null;
+  if (typeof localStorage !== 'undefined' && roomId) {
+    return localStorage.getItem(getDraftKey(roomId, threadId, userId, host));
   }
   return null;
 }
 
 export function saveDraftMessage(roomId, threadId, userId, host, message) {
-  try {
-    if (typeof localStorage === 'undefined' || !roomId) {
-      return;
-    }
-    if (message && message.trim().length) {
-      localStorage.setItem(getDraftKey(roomId, threadId, userId, host), message);
-    } else {
-      localStorage.removeItem(getDraftKey(roomId, threadId, userId, host));
-    }
-  } catch {
-    // Ignore storage access or quota errors
+  if (typeof localStorage === 'undefined' || !roomId) {
+    return;
+  }
+  if (message && message.trim().length) {
+    localStorage.setItem(getDraftKey(roomId, threadId, userId, host), message);
+  } else {
+    localStorage.removeItem(getDraftKey(roomId, threadId, userId, host));
   }
 }
 
 export function deleteDraftMessage(roomId, threadId, userId, host) {
-  try {
-    if (typeof localStorage !== 'undefined' && roomId) {
-      localStorage.removeItem(getDraftKey(roomId, threadId, userId, host));
-    }
-  } catch {
-    // Ignore storage access errors
+  if (typeof localStorage !== 'undefined' && roomId) {
+    localStorage.removeItem(getDraftKey(roomId, threadId, userId, host));
   }
 }

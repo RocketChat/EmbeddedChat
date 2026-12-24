@@ -1,9 +1,5 @@
+/** @jest-environment jsdom */
 import { getTokenStorage } from './auth';
-import {
-  getDraftMessage,
-  saveDraftMessage,
-  deleteDraftMessage,
-} from './draftMessage';
 
 describe('safe localStorage access', () => {
   afterEach(() => {
@@ -27,31 +23,6 @@ describe('safe localStorage access', () => {
     await expect(storage.getToken()).resolves.toBeNull();
     await expect(storage.saveToken('token-123')).resolves.toBeUndefined();
     await expect(storage.deleteToken()).resolves.toBeUndefined();
-
-    expect(
-      getDraftMessage('room-1', undefined, 'user-1', 'https://example.com')
-    ).toBeNull();
-    expect(() =>
-      saveDraftMessage(
-        'room-1',
-        undefined,
-        'user-1',
-        'https://example.com',
-        'hello'
-      )
-    ).not.toThrow();
-    expect(() =>
-      saveDraftMessage(
-        'room-1',
-        undefined,
-        'user-1',
-        'https://example.com',
-        '   '
-      )
-    ).not.toThrow();
-    expect(() =>
-      deleteDraftMessage('room-1', undefined, 'user-1', 'https://example.com')
-    ).not.toThrow();
   });
 
   test('handles QuotaExceededError on write without throwing', async () => {
@@ -63,14 +34,5 @@ describe('safe localStorage access', () => {
     const storage = getTokenStorage(false, 'ec_token_test');
 
     await expect(storage.saveToken('token-123')).resolves.toBeUndefined();
-    expect(() =>
-      saveDraftMessage(
-        'room-1',
-        undefined,
-        'user-1',
-        'https://example.com',
-        'hello'
-      )
-    ).not.toThrow();
   });
 });
