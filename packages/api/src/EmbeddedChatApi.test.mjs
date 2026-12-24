@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { EmbeddedChatApi } from "../dist/index.mjs";
+import { EmbeddedChatApi } from "./index.ts";
 
 function createTestApi(mockRest) {
   const api = Object.create(EmbeddedChatApi.prototype);

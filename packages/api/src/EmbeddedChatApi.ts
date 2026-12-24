@@ -281,9 +281,7 @@ export default class EmbeddedChatApi {
     return message;
   }
 
-  async joinRoom(
-    isChannelPrivate: RoomType = false
-  ) {
+  async joinRoom(isChannelPrivate: RoomType = false) {
     try {
       const roomType = this._resolveRoomType(isChannelPrivate);
       if (roomType === "im") {
@@ -307,7 +305,8 @@ export default class EmbeddedChatApi {
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
-        const roomType = isChannelPrivate ?? (await this.channelInfo())?.room?.t;
+        const roomType =
+          isChannelPrivate ?? (await this.channelInfo())?.room?.t;
         await this.joinRoom(roomType);
       }
 
@@ -639,9 +638,7 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getChannelRoles(
-    isChannelPrivate: RoomType = false
-  ) {
+  async getChannelRoles(isChannelPrivate: RoomType = false) {
     const roomType = this._resolveRoomType(isChannelPrivate);
     if (roomType === "im") {
       return { success: true, roles: [] };
@@ -738,10 +735,7 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getAllFiles(
-    isChannelPrivate: RoomType = false,
-    typeGroup: string
-  ) {
+  async getAllFiles(isChannelPrivate: RoomType = false, typeGroup: string) {
     const roomType = this._resolveRoomType(isChannelPrivate);
     try {
       const endpoint =
@@ -932,9 +926,7 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getChannelMembers(
-    isChannelPrivate: RoomType = false
-  ) {
+  async getChannelMembers(isChannelPrivate: RoomType = false) {
     const roomType = this._resolveRoomType(isChannelPrivate);
     try {
       return await this._restRequest(
