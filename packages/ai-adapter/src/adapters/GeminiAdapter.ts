@@ -19,7 +19,7 @@ export class GeminiAdapter extends BaseAIAdapter {
     super();
     this.config = {
       apiKey: "",
-      model: "gemini-3.6-flash",
+      model: "gemini-helium",
       baseUrl: "https://generativelanguage.googleapis.com",
       headers: {},
       assistantUsername: "",
