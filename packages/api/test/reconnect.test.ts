@@ -2,13 +2,14 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import EmbeddedChatApi from "../src/EmbeddedChatApi";
 
-const server = { up: true, answers: true };
+const server = { up: true, answers: true, loginAnswers: true };
 let sockets: FakeWebSocket[] = [];
 
 class FakeWebSocket {
   readonly OPEN = 1;
   readyState = 0;
   subscriptions: any[] = [];
+  logins: string[] = [];
   onopen?: (() => void) | null;
   onclose?: (() => void) | null;
   onmessage?: ((event: { data: string }) => void) | null;
@@ -39,7 +40,8 @@ class FakeWebSocket {
         this.subscriptions.push(rest);
         this.receive({ msg: "ready", subs: [id] });
       }
-      if (method === "login") {
+      if (method === "login" && server.loginAnswers) {
+        this.logins.push(rest.params[0].resume);
         const result = { id: "user", token: "token", tokenExpires: {} };
         this.receive({ msg: "result", id, result });
       }
@@ -90,7 +92,7 @@ const { WebSocket: originalWebSocket, fetch: originalFetch } = globalThis;
 
 beforeEach(async () => {
   mock.timers.enable({ apis: ["setTimeout"] });
-  Object.assign(server, { up: true, answers: true });
+  Object.assign(server, { up: true, answers: true, loginAnswers: true });
   sockets = [];
   globalThis.WebSocket = FakeWebSocket as any;
   globalThis.fetch = async () => new Response("{}");
@@ -235,4 +237,48 @@ test("receives each message once after close() while the room is joined", async 
     names.filter((name) => name === "stream-room-messages").length,
     1
   );
+});
+
+test("logs in again when the connection drops before the login is answered", async () => {
+  server.loginAnswers = false;
+  let done = false;
+  api.connect().then(() => {
+    done = true;
+  });
+  await wait(1);
+  server.loginAnswers = true;
+  sockets[sockets.length - 1].drop();
+  await wait(5);
+
+  assert.ok(done);
+  assert.ok(openSockets()[0].logins.length > 0);
+  assert.ok(canReceiveMessages());
+});
+
+test("logs in again after two drops in a row", async () => {
+  server.loginAnswers = false;
+  sockets[0].drop();
+  await wait(3);
+  server.loginAnswers = true;
+  sockets[1].drop();
+  await wait(5);
+
+  assert.equal(openSockets().length, 1);
+  assert.deepEqual(openSockets()[0].logins, ["token"]);
+});
+
+test("does not log the previous user in after close()", async () => {
+  await api.close();
+  api.sdk.account.user = undefined;
+  server.loginAnswers = false;
+  api.connect();
+  await wait(1);
+  await api.close();
+  server.loginAnswers = true;
+  await api.auth.setUser({ userId: "next", authToken: "next" });
+  const connected = api.connect();
+  await wait(1);
+  await connected;
+
+  assert.deepEqual(openSockets()[0].logins, ["next"]);
 });

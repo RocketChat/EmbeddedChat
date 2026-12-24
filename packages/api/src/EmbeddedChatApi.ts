@@ -95,6 +95,17 @@ export default class EmbeddedChatApi {
       };
       timeoutControl.reset();
       clearTimeout(timeoutControl.heartbeatId);
+
+      // The SDK sends nothing after a login until it is answered. If the answer
+      // is lost with the old socket, not even the handshake would be sent.
+      const { dispatcher } = this.sdk.client as unknown as {
+        dispatcher: {
+          queue: { wait: boolean }[];
+          sendOutstandingBlocks(): void;
+        };
+      };
+      dispatcher.queue = dispatcher.queue.filter(({ wait }) => !wait);
+      dispatcher.sendOutstandingBlocks();
     });
 
     // The SDK never resets its retry count and gives up at the maximum.
@@ -350,7 +361,18 @@ export default class EmbeddedChatApi {
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
         this._applyCredentials(currentUser);
-        await this.sdk.account.loginWithToken(token);
+        // Log in again if the connection drops before the login is answered.
+        await new Promise<void>((resolve, reject) => {
+          const login = () => {
+            if (isClosed()) return;
+            this.sdk.account.loginWithToken(token).then(() => {
+              stop();
+              resolve();
+            }, reject);
+          };
+          const stop = this._connection.on("connected", login);
+          login();
+        });
         await this.joinRoom(isChannelPrivate);
       }
       if (isClosed()) return;
