@@ -7,7 +7,7 @@
   "typings": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "yarn run -T esbuild test/reconnect.test.ts --bundle --platform=node --main-fields=module,main --outfile=node_modules/.cache/reconnect.test.cjs && node node_modules/.cache/reconnect.test.cjs",
     "build": "rollup -c",
     "dev": "yarn parcel playground/index.html",
     "format": "prettier --write 'src/'",

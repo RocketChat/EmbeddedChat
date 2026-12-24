@@ -7,6 +7,16 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
+const MAX_RETRY_COUNT = 10;
+
+// The socket and retry state that the SDK's connection holds but does not
+// declare on its public type.
+type RetryingConnection = DDPSDK["connection"] & {
+  ws?: WebSocket;
+  retryCount: number;
+  retryOptions: { retryTimer?: ReturnType<typeof setTimeout> };
+};
+
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -30,9 +40,10 @@ export default class EmbeddedChatApi {
     this.host = host;
     this.rid = rid;
     this.sdk = DDPSDK.create(this.host, {
-      retryCount: 10,
+      retryCount: MAX_RETRY_COUNT,
       retryTime: 2000,
     });
+    this._registerReconnect();
     this.onMessageCallbacks = [];
     this.onMessageDeleteCallbacks = [];
     this.onTypingStatusCallbacks = [];
@@ -57,6 +68,51 @@ export default class EmbeddedChatApi {
         "X-Auth-Token": authToken,
       });
     }
+  }
+
+  private get _connection() {
+    return this.sdk.connection as RetryingConnection;
+  }
+
+  /**
+   * Keeps the realtime connection retrying after a drop, until close() is called.
+   */
+  private _registerReconnect() {
+    const connection = this._connection;
+
+    connection.on("connected", () => {
+      connection.retryCount = 0;
+    });
+
+    // The SDK only starts its timeout after the handshake, so a server that
+    // accepts the socket and never answers would block the retries. Without the
+    // heartbeat, because a pong would restart the timeout before the handshake.
+    connection.on("connecting", () => {
+      const timeoutControl = this.sdk.timeoutControl as unknown as {
+        reset(): void;
+        heartbeatId?: ReturnType<typeof setTimeout>;
+      };
+      timeoutControl.reset();
+      clearTimeout(timeoutControl.heartbeatId);
+    });
+
+    // The SDK never resets its retry count and gives up at the maximum.
+    connection.on("disconnected", () => {
+      connection.retryCount = Math.min(
+        connection.retryCount,
+        MAX_RETRY_COUNT - 1
+      );
+    });
+
+    // When the server stops answering, the SDK closes the socket and does not
+    // retry. Its close event can arrive after the new socket is open, and the
+    // SDK would then treat the new connection as dropped.
+    this.sdk.timeoutControl.on("timeout", () => {
+      if (connection.ws) {
+        connection.ws.onclose = null;
+      }
+      connection.reconnect().catch(() => {});
+    });
   }
 
   private _registerAuthListener() {
@@ -548,6 +604,8 @@ export default class EmbeddedChatApi {
   async close() {
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
+    clearTimeout(this._connection.retryOptions.retryTimer);
+    this.sdk.timeoutControl.stop();
     this.sdk.connection.close();
   }
 
