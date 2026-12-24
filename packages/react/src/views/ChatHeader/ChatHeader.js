@@ -264,9 +264,11 @@ const ChatHeader = ({
       }
     };
 
-    const setMessageAllowed = async (roomType) => {
+    const setMessageAllowed = async () => {
       const permissionRes = await RCInstance.permissionInfo();
-      const channelRolesRes = await RCInstance.getChannelRoles(roomType);
+      const channelRolesRes = await RCInstance.getChannelRoles(
+        isChannelPrivate
+      );
 
       if (permissionRes.success && channelRolesRes.success) {
         const postMsgRoles = permissionRes.update[140]?.roles || [];
@@ -285,11 +287,11 @@ const ChatHeader = ({
       const res = await RCInstance.channelInfo();
       if (res.success) {
         setChannelInfo(res.room);
-        setIsChannelPrivate(res.room.t === 'p');
+        if (res.room.t === 'p') setIsChannelPrivate(true);
         if (res.room?.teamMain) setIsRoomTeam(true);
         if (res.room.ro) {
           setIsChannelReadOnly(true);
-          setMessageAllowed(res.room.t);
+          setMessageAllowed();
         }
       } else if (
         'errorType' in res &&

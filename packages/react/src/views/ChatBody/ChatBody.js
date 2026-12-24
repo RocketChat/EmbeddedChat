@@ -235,7 +235,7 @@ const ChatBody = ({
           const olderMessages = await RCInstance.getOlderMessages(
             anonymousMode,
             { offset },
-            anonymousMode ? false : channelInfo?.t || isChannelPrivate
+            anonymousMode ? false : isChannelPrivate
           );
           const messageList = messageListRef.current;
           if (olderMessages?.messages?.length) {
@@ -280,7 +280,6 @@ const ChatBody = ({
     anonymousMode,
     hasMoreMessages,
     RCInstance,
-    channelInfo?.t,
     isChannelPrivate,
     loadingOlderMessages,
     setScrollPosition,

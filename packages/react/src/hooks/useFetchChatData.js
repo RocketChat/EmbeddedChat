@@ -126,18 +126,18 @@ const useFetchChatData = (showRoles) => {
           return;
         }
 
-        let roomType = 'c';
+        let channelIsPrivate = false;
         if (!anonymousMode) {
           const { channelInfo, setChannelInfo, setIsChannelPrivate } =
             useChannelStore.getState();
-          if (channelInfo?._id && channelInfo._id === RCInstance.rid) {
-            roomType = channelInfo.t || 'c';
+          if (channelInfo?._id) {
+            channelIsPrivate = channelInfo.t === 'p';
           } else {
             const res = await RCInstance.channelInfo();
             if (res?.success) {
               setChannelInfo(res.room);
-              roomType = res.room.t || 'c';
-              setIsChannelPrivate(roomType === 'p');
+              channelIsPrivate = res.room.t === 'p';
+              if (channelIsPrivate) setIsChannelPrivate(true);
             }
           }
         }
@@ -145,7 +145,7 @@ const useFetchChatData = (showRoles) => {
         const { messages, count } = await RCInstance.getMessages(
           anonymousMode,
           undefined,
-          roomType
+          channelIsPrivate
         );
 
         if (messages) {
@@ -158,7 +158,7 @@ const useFetchChatData = (showRoles) => {
         }
 
         if (showRoles) {
-          const { roles } = await RCInstance.getChannelRoles(roomType);
+          const { roles } = await RCInstance.getChannelRoles(channelIsPrivate);
           const fetchedRoles = await RCInstance.getUserRoles();
           const fetchedAdmins = fetchedRoles?.result;
 

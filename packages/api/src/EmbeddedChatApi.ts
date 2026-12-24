@@ -7,8 +7,6 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
-type RoomType = boolean | "c" | "p" | "d" | "channels" | "groups" | "im";
-
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -242,23 +240,7 @@ export default class EmbeddedChatApi {
    * All subscriptions are implemented here.
    * TODO: Add logic to call thread message event listeners. To be done after thread implementation
    */
-  private _resolveRoomType(
-    roomTypeOrPrivate: RoomType = false
-  ): "channels" | "groups" | "im" {
-    if (
-      roomTypeOrPrivate === true ||
-      roomTypeOrPrivate === "p" ||
-      roomTypeOrPrivate === "groups"
-    ) {
-      return "groups";
-    }
-    if (roomTypeOrPrivate === "d" || roomTypeOrPrivate === "im") {
-      return "im";
-    }
-    return "channels";
-  }
-
-  async connect(isChannelPrivate?: RoomType) {
+  async connect(isChannelPrivate = false) {
     // Guard against concurrent connect() calls (e.g. React StrictMode double-invoke)
     if (this._connectPromise) {
       return this._connectPromise;
@@ -281,12 +263,9 @@ export default class EmbeddedChatApi {
     return message;
   }
 
-  async joinRoom(isChannelPrivate: RoomType = false) {
+  async joinRoom(isChannelPrivate = false) {
     try {
-      const roomType = this._resolveRoomType(isChannelPrivate);
-      if (roomType === "im") {
-        return;
-      }
+      const roomType = isChannelPrivate ? "groups" : "channels";
       await this._restRequest(`/v1/${roomType}.join`, "POST", {
         roomId: this.rid,
       });
@@ -295,7 +274,7 @@ export default class EmbeddedChatApi {
     }
   }
 
-  private async _doConnect(isChannelPrivate?: RoomType) {
+  private async _doConnect(isChannelPrivate = false) {
     try {
       this.close(); // before connection, all previous subscriptions should be cancelled
       await this.sdk.connection.connect();
@@ -305,9 +284,7 @@ export default class EmbeddedChatApi {
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
-        const roomType =
-          isChannelPrivate ?? (await this.channelInfo())?.room?.t;
-        await this.joinRoom(roomType);
+        await this.joinRoom(isChannelPrivate);
       }
 
       // Subscribe to room messages
@@ -581,11 +558,10 @@ export default class EmbeddedChatApi {
       latest?: string;
       count?: number;
     } = {},
-    isChannelPrivate: RoomType = false
+    isChannelPrivate = false
   ) {
-    const roomType = this._resolveRoomType(isChannelPrivate);
-    const endp =
-      anonymousMode && roomType !== "im" ? "anonymousread" : "messages";
+    const roomType = isChannelPrivate ? "groups" : "channels";
+    const endp = anonymousMode ? "anonymousread" : "messages";
     const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";
     const latest = options?.latest ? `&latest=${options.latest}` : "";
     const count = options?.count != null ? `&count=${options.count}` : "";
@@ -607,11 +583,10 @@ export default class EmbeddedChatApi {
       count?: number;
       offset?: number;
     } = {},
-    isChannelPrivate: RoomType = false
+    isChannelPrivate = false
   ) {
-    const roomType = this._resolveRoomType(isChannelPrivate);
-    const endp =
-      anonymousMode && roomType !== "im" ? "anonymousread" : "messages";
+    const roomType = isChannelPrivate ? "groups" : "channels";
+    const endp = anonymousMode ? "anonymousread" : "messages";
     const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";
     const latest = options?.latest ? `&latest=${options.latest}` : "";
     const count = options?.count != null ? `&count=${options.count}` : "";
@@ -638,11 +613,8 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getChannelRoles(isChannelPrivate: RoomType = false) {
-    const roomType = this._resolveRoomType(isChannelPrivate);
-    if (roomType === "im") {
-      return { success: true, roles: [] };
-    }
+  async getChannelRoles(isChannelPrivate = false) {
+    const roomType = isChannelPrivate ? "groups" : "channels";
     try {
       return await this._restRequest(
         `/v1/${roomType}.roles?roomId=${this.rid}`
@@ -735,8 +707,8 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getAllFiles(isChannelPrivate: RoomType = false, typeGroup: string) {
-    const roomType = this._resolveRoomType(isChannelPrivate);
+  async getAllFiles(isChannelPrivate = false, typeGroup: string) {
+    const roomType = isChannelPrivate ? "groups" : "channels";
     try {
       const endpoint =
         typeGroup === ""
@@ -926,8 +898,8 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async getChannelMembers(isChannelPrivate: RoomType = false) {
-    const roomType = this._resolveRoomType(isChannelPrivate);
+  async getChannelMembers(isChannelPrivate = false) {
+    const roomType = isChannelPrivate ? "groups" : "channels";
     try {
       return await this._restRequest(
         `/v1/${roomType}.members?roomId=${this.rid}`

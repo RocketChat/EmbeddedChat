@@ -37,7 +37,6 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
   const [files, setFiles] = useState([]);
   const theme = useTheme();
   const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
-  const channelInfo = useChannelStore((state) => state.channelInfo);
   const [isFetching, setIsFetching] = useState(true);
   const { mode } = theme;
   const messageStyles = styles.message;
@@ -86,10 +85,7 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
   );
   useEffect(() => {
     const fetchAllFiles = async () => {
-      const res = await RCInstance.getAllFiles(
-        channelInfo?.t || isChannelPrivate,
-        ''
-      );
+      const res = await RCInstance.getAllFiles(isChannelPrivate, '');
       if (res?.files) {
         const sortedFiles = res.files.sort(
           (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
@@ -99,7 +95,7 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
       }
     };
     fetchAllFiles();
-  }, [RCInstance, isChannelPrivate, channelInfo?.t, messages, fileToDelete]);
+  }, [RCInstance, isChannelPrivate, messages, fileToDelete]);
 
   const handleOnClose = () => {
     setFileToDelete({});
