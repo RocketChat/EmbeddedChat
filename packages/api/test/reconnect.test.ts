@@ -159,6 +159,18 @@ test("reconnects after every drop of a long session", async () => {
   }
 });
 
+test("keeps one connection when connect() is called again", async () => {
+  const connected = api.connect();
+  await wait(1);
+  await connected;
+  await wait(60);
+
+  assert.equal(sockets.length, 2);
+  assert.equal(openSockets().length, 1);
+  assert.equal(api.sdk.connection.status, "connected");
+  assert.ok(canReceiveMessages());
+});
+
 test("stays closed after close()", async () => {
   api.close();
   await wait(120);

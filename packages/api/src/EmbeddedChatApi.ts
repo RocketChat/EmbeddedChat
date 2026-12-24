@@ -604,7 +604,11 @@ export default class EmbeddedChatApi {
   async close() {
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
-    clearTimeout(this._connection.retryOptions.retryTimer);
+    const connection = this._connection;
+    clearTimeout(connection.retryOptions.retryTimer);
+    // connect() closes the old socket first. If its close event arrives late,
+    // the SDK would treat the new connection as dropped.
+    if (connection.ws) connection.ws.onclose = null;
     this.sdk.timeoutControl.stop();
     this.sdk.connection.close();
   }
