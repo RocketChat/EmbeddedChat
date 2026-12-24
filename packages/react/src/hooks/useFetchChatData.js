@@ -126,19 +126,20 @@ const useFetchChatData = (showRoles) => {
           return;
         }
 
+        const requestRoomId = RCInstance.rid;
         let channelIsPrivate = false;
         if (!anonymousMode) {
           const { channelInfo, setChannelInfo, setIsChannelPrivate } =
             useChannelStore.getState();
-          if (channelInfo?._id) {
+          if (channelInfo?._id && channelInfo._id === requestRoomId) {
             channelIsPrivate = channelInfo.t === 'p';
           } else {
             const res = await RCInstance.channelInfo();
-            if (res?.success) {
-              setChannelInfo(res.room);
-              channelIsPrivate = res.room.t === 'p';
-              if (channelIsPrivate) setIsChannelPrivate(true);
-            }
+            if (RCInstance.rid !== requestRoomId) return;
+            if (!res?.success) return;
+            setChannelInfo(res.room);
+            channelIsPrivate = res.room.t === 'p';
+            setIsChannelPrivate(channelIsPrivate);
           }
         }
 
@@ -147,6 +148,7 @@ const useFetchChatData = (showRoles) => {
           undefined,
           channelIsPrivate
         );
+        if (RCInstance.rid !== requestRoomId) return;
 
         if (messages) {
           setMessages(messages.filter((message) => message._hidden !== true));
@@ -160,6 +162,7 @@ const useFetchChatData = (showRoles) => {
         if (showRoles) {
           const { roles } = await RCInstance.getChannelRoles(channelIsPrivate);
           const fetchedRoles = await RCInstance.getUserRoles();
+          if (RCInstance.rid !== requestRoomId) return;
           const fetchedAdmins = fetchedRoles?.result;
 
           const adminUsernames = fetchedAdmins?.map((user) => user.username);

@@ -240,7 +240,7 @@ export default class EmbeddedChatApi {
    * All subscriptions are implemented here.
    * TODO: Add logic to call thread message event listeners. To be done after thread implementation
    */
-  async connect(isChannelPrivate = false) {
+  async connect(isChannelPrivate?: boolean) {
     // Guard against concurrent connect() calls (e.g. React StrictMode double-invoke)
     if (this._connectPromise) {
       return this._connectPromise;
@@ -264,9 +264,11 @@ export default class EmbeddedChatApi {
   }
 
   async joinRoom(isChannelPrivate = false) {
+    if (isChannelPrivate) {
+      return;
+    }
     try {
-      const roomType = isChannelPrivate ? "groups" : "channels";
-      await this._restRequest(`/v1/${roomType}.join`, "POST", {
+      await this._restRequest("/v1/channels.join", "POST", {
         roomId: this.rid,
       });
     } catch (err) {
@@ -274,7 +276,7 @@ export default class EmbeddedChatApi {
     }
   }
 
-  private async _doConnect(isChannelPrivate = false) {
+  private async _doConnect(isChannelPrivate?: boolean) {
     try {
       this.close(); // before connection, all previous subscriptions should be cancelled
       await this.sdk.connection.connect();
@@ -284,7 +286,14 @@ export default class EmbeddedChatApi {
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
-        await this.joinRoom(isChannelPrivate);
+        if (isChannelPrivate !== undefined) {
+          await this.joinRoom(isChannelPrivate);
+        } else {
+          const info = await this.channelInfo();
+          if (info?.success && info.room?.t === "c") {
+            await this.joinRoom(false);
+          }
+        }
       }
 
       // Subscribe to room messages
