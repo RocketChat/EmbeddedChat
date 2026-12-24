@@ -2,10 +2,11 @@
 /* eslint-env es2020, jest */
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { useMessageStore } from '../store';
+import { useMessageStore, useUserStore } from '../store';
 import EmbeddedChat from './EmbeddedChat';
 
 let mockAuthListeners;
+let mockConnect;
 
 jest.mock('@embeddedchat/api', () => ({
   EmbeddedChatApi: class {
@@ -15,6 +16,8 @@ jest.mock('@embeddedchat/api', () => ({
     };
 
     autoLogin = async () => {};
+
+    connect = () => mockConnect();
 
     close = async () => {};
   },
@@ -43,6 +46,13 @@ describe('Leaving a conversation', () => {
   const renderRoom = (roomId) =>
     act(async () => root.render(<EmbeddedChat roomId={roomId} />));
 
+  const logIn = (userId) =>
+    act(async () =>
+      mockAuthListeners.forEach((listener) =>
+        listener({ userId, me: { _id: userId } })
+      )
+    );
+
   const expectNoConversation = () =>
     expect(useMessageStore.getState()).toMatchObject({
       isThreadOpen: false,
@@ -55,6 +65,8 @@ describe('Leaving a conversation', () => {
   beforeEach(async () => {
     globalThis.IS_REACT_ACT_ENVIRONMENT = true;
     mockAuthListeners = new Set();
+    mockConnect = async () => {};
+    useUserStore.setState({ userId: '' });
     root = createRoot(document.createElement('div'));
     await renderRoom('room-a');
     await act(async () => {
@@ -81,6 +93,28 @@ describe('Leaving a conversation', () => {
       mockAuthListeners.forEach((listener) => listener(null))
     );
     expectNoConversation();
+  });
+
+  test('closes the thread, edit and quotes as soon as another user signs in', async () => {
+    useUserStore.setState({ userId: 'user-a' });
+    mockConnect = () => new Promise(() => {});
+    await logIn('user-b');
+    expectNoConversation();
+    expect(useUserStore.getState().userId).toBe('user-b');
+  });
+
+  test.each([
+    ['the session of the same user is refreshed', 'user-a'],
+    ['an anonymous user signs in', ''],
+  ])('keeps the open thread when %s', async (_, userId) => {
+    useUserStore.setState({ userId });
+    await logIn('user-a');
+    expect(useMessageStore.getState()).toMatchObject({
+      isThreadOpen: true,
+      threadMainMessage: parent,
+      editMessage: parent,
+      quoteMessage: [parent],
+    });
   });
 
   test('keeps the open thread when the same room renders again', async () => {

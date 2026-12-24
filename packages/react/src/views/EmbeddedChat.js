@@ -202,12 +202,18 @@ const EmbeddedChat = (props) => {
     let subscribed = true;
     const handleAuthChange = (user) => {
       if (user) {
+        const me = user.me || user.data?.me;
+        const { userId } = useUserStore.getState();
+        // A new login can replace the user without a sign-out in between.
+        if (me && userId && me._id !== userId) {
+          setAuthenticatedUserId(me._id);
+          leaveConversation();
+        }
         const { isChannelPrivate } = useChannelStore.getState();
         RCInstance.connect(isChannelPrivate)
           .then(() => {
             if (!subscribed || RCInstance.auth.currentUser !== user) return;
             console.log(`Connected to RocketChat ${RCInstance.host}`);
-            const me = user.me || user.data?.me;
             if (me) {
               setAuthenticatedAvatarUrl(me.avatarUrl);
               setAuthenticatedUsername(me.username);
