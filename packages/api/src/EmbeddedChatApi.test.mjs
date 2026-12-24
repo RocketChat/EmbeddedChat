@@ -9,16 +9,31 @@ function createTestApi(mockRest) {
   return api;
 }
 
-function attachConnectStubs(api) {
-  api.close = () => {};
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function attachConnectStubs(api, overrides = {}) {
   api.sdk = {
-    connection: { connect: async () => {} },
+    connection: { connect: async () => {}, close: () => {} },
     account: { loginWithToken: async () => {} },
     stream: () => ({ stop: () => {} }),
+    ...overrides.sdk,
   };
-  api.auth = { getCurrentUser: async () => ({ authToken: "tok" }) };
+  api.auth = {
+    getCurrentUser: async () => ({ authToken: "tok" }),
+    ...overrides.auth,
+  };
   api._applyCredentials = () => {};
   api._activeSubscriptions = [];
+  api._connectPromise = null;
+  api._connectionGeneration = 0;
   api.onMessageCallbacks = [];
   api.onMessageDeleteCallbacks = [];
   api.onTypingStatusCallbacks = [];
@@ -154,5 +169,172 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     const memErr = await api.getChannelMembers(true);
     assert.equal(msgErr.message, "error-not-allowed");
     assert.equal(memErr.message, "error-not-allowed");
+  });
+
+  it("ignores stale connect when close is called during pending connection", async () => {
+    const connectDeferred = deferred();
+    const calls = [];
+    const streams = [];
+    const api = createTestApi(async (endpoint) => {
+      calls.push(endpoint);
+      return { success: true };
+    });
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: () => connectDeferred.promise, close: () => {} },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    const pending = api.connect(false);
+    await api.close();
+    connectDeferred.resolve();
+    await pending;
+
+    assert.deepEqual(calls, []);
+    assert.deepEqual(streams, []);
+  });
+
+  it("ignores stale join and subscriptions when close is called during channelInfo", async () => {
+    const infoDeferred = deferred();
+    const calls = [];
+    const streams = [];
+    const api = createTestApi(async (endpoint) => {
+      calls.push(endpoint);
+      if (endpoint.startsWith("/v1/rooms.info")) {
+        return infoDeferred.promise;
+      }
+      return { success: true };
+    });
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: async () => {}, close: () => {} },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    const pending = api.connect();
+    await new Promise((r) => setImmediate(r));
+    await api.close();
+    infoDeferred.resolve({ success: true, room: { _id: "room-123", t: "c" } });
+    await pending;
+
+    assert.deepEqual(calls, ["/v1/rooms.info?roomId=room-123"]);
+    assert.deepEqual(streams, []);
+  });
+
+  it("allows immediate reconnect after close without stale finally clearing the new promise", async () => {
+    const firstConnect = deferred();
+    const secondConnect = deferred();
+    let count = 0;
+    const streams = [];
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          connect: () => {
+            count += 1;
+            return count === 1 ? firstConnect.promise : secondConnect.promise;
+          },
+          close: () => {},
+        },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    const p1 = api.connect(true);
+    await api.close();
+    const p2 = api.connect(true);
+    assert.notEqual(p1, p2);
+
+    firstConnect.resolve();
+    await p1;
+    assert.equal(api.connect(true), p2);
+
+    secondConnect.resolve();
+    await p2;
+    assert.ok(streams.length > 0);
+  });
+
+  it("deduplicates concurrent connect calls", async () => {
+    const connectDeferred = deferred();
+    let connectCalls = 0;
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          connect: () => {
+            connectCalls += 1;
+            return connectDeferred.promise;
+          },
+          close: () => {},
+        },
+        account: { loginWithToken: async () => {} },
+        stream: () => ({ stop: () => {} }),
+      },
+    });
+
+    const p1 = api.connect(true);
+    const p2 = api.connect(true);
+    assert.equal(p1, p2);
+    assert.equal(connectCalls, 1);
+
+    connectDeferred.resolve();
+    await Promise.all([p1, p2]);
+  });
+
+  it("ignores rejected stale connection without closing the newer connection", async () => {
+    const firstConnect = deferred();
+    const secondConnect = deferred();
+    let connectCalls = 0;
+    let closeCalls = 0;
+    const streams = [];
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          connect: () => {
+            connectCalls += 1;
+            return connectCalls === 1
+              ? firstConnect.promise
+              : secondConnect.promise;
+          },
+          close: () => {
+            closeCalls += 1;
+          },
+        },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    const p1 = api.connect(true);
+    await api.close();
+    const closeCountBeforeReconnect = closeCalls;
+    const p2 = api.connect(true);
+
+    firstConnect.reject(new Error("stale disconnect"));
+    await p1;
+    assert.equal(closeCalls, closeCountBeforeReconnect + 1);
+    assert.equal(api.connect(true), p2);
+
+    secondConnect.resolve();
+    await p2;
+    assert.ok(streams.length > 0);
   });
 });

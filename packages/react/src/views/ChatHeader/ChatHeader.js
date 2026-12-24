@@ -291,10 +291,13 @@ const ChatHeader = ({
       if (res.success) {
         setChannelInfo(res.room);
         setIsChannelPrivate(res.room.t === 'p');
-        if (res.room?.teamMain) setIsRoomTeam(true);
-        if (res.room.ro) {
-          setIsChannelReadOnly(true);
+        setIsRoomTeam(Boolean(res.room?.teamMain));
+        setIsChannelReadOnly(Boolean(res.room?.ro));
+        if (res.room?.ro) {
+          setCanSendMsg(false);
           setMessageAllowed(res.room.t === 'p');
+        } else {
+          setCanSendMsg(true);
         }
       } else if (
         'errorType' in res &&

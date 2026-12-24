@@ -19,6 +19,7 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _connectionGeneration = 0;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
 
@@ -240,15 +241,20 @@ export default class EmbeddedChatApi {
    * All subscriptions are implemented here.
    * TODO: Add logic to call thread message event listeners. To be done after thread implementation
    */
-  async connect(isChannelPrivate?: boolean) {
-    // Guard against concurrent connect() calls (e.g. React StrictMode double-invoke)
+  connect(isChannelPrivate?: boolean): Promise<void> {
     if (this._connectPromise) {
       return this._connectPromise;
     }
-    this._connectPromise = this._doConnect(isChannelPrivate).finally(() => {
-      this._connectPromise = null;
-    });
-    return this._connectPromise;
+    const generation = ++this._connectionGeneration;
+    const promise = this._doConnect(generation, isChannelPrivate).finally(
+      () => {
+        if (this._connectPromise === promise) {
+          this._connectPromise = null;
+        }
+      }
+    );
+    this._connectPromise = promise;
+    return promise;
   }
 
   private _normalizeMessage(data: any) {
@@ -276,23 +282,41 @@ export default class EmbeddedChatApi {
     }
   }
 
-  private async _doConnect(isChannelPrivate?: boolean) {
+  private async _doConnect(generation: number, isChannelPrivate?: boolean) {
+    const isStale = () => generation !== this._connectionGeneration;
     try {
-      this.close(); // before connection, all previous subscriptions should be cancelled
+      this._activeSubscriptions.forEach((sub) => sub.stop());
+      this._activeSubscriptions = [];
+      this.sdk.connection.close();
       await this.sdk.connection.connect();
+      if (isStale()) {
+        return;
+      }
 
       const currentUser = (await this.auth.getCurrentUser()) as any;
+      if (isStale()) {
+        return;
+      }
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
         this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
+        if (isStale()) {
+          return;
+        }
         if (isChannelPrivate !== undefined) {
           await this.joinRoom(isChannelPrivate);
         } else {
           const info = await this.channelInfo();
+          if (isStale()) {
+            return;
+          }
           if (info?.success && info.room?.t === "c") {
             await this.joinRoom(false);
           }
+        }
+        if (isStale()) {
+          return;
         }
       }
 
@@ -371,7 +395,9 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      if (!isStale()) {
+        this.close();
+      }
     }
   }
 
@@ -555,6 +581,8 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    this._connectionGeneration += 1;
+    this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
     this.sdk.connection.close();
