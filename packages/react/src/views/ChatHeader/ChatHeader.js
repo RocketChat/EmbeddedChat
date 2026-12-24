@@ -264,14 +264,18 @@ const ChatHeader = ({
       }
     };
 
-    const setMessageAllowed = async () => {
+    let isActive = true;
+    const requestRoomId = RCInstance.rid;
+
+    const setMessageAllowed = async (privateChannel = isChannelPrivate) => {
       const permissionRes = await RCInstance.permissionInfo();
-      const channelRolesRes = await RCInstance.getChannelRoles(
-        isChannelPrivate
-      );
+      const channelRolesRes = await RCInstance.getChannelRoles(privateChannel);
+      if (!isActive || RCInstance.rid !== requestRoomId) return;
 
       if (permissionRes.success && channelRolesRes.success) {
-        const postMsgRoles = permissionRes.update[140]?.roles || [];
+        const postMsgRoles =
+          permissionRes.update.find(({ _id }) => _id === 'post-readonly')
+            ?.roles || [];
         const channelLevelRoles = channelRolesRes.roles
           .filter((chRole) => chRole.u?._id === authenticatedUserId)
           .flatMap((chRole) => chRole.roles);
@@ -285,13 +289,17 @@ const ChatHeader = ({
 
     const getChannelInfo = async () => {
       const res = await RCInstance.channelInfo();
+      if (!isActive || RCInstance.rid !== requestRoomId) return;
       if (res.success) {
         setChannelInfo(res.room);
-        if (res.room.t === 'p') setIsChannelPrivate(true);
-        if (res.room?.teamMain) setIsRoomTeam(true);
-        if (res.room.ro) {
-          setIsChannelReadOnly(true);
-          setMessageAllowed();
+        setIsChannelPrivate(res.room.t === 'p');
+        setIsRoomTeam(Boolean(res.room?.teamMain));
+        setIsChannelReadOnly(Boolean(res.room?.ro));
+        if (res.room?.ro) {
+          setCanSendMsg(false);
+          setMessageAllowed(res.room.t === 'p');
+        } else {
+          setCanSendMsg(true);
         }
       } else if (
         'errorType' in res &&
@@ -308,6 +316,7 @@ const ChatHeader = ({
       ) {
         setIsChannelArchived(true);
         const roomInfo = await RCInstance.getRoomInfo();
+        if (!isActive || RCInstance.rid !== requestRoomId) return;
         setChannelInfo(roomInfo?.room);
       } else if ('errorType' in res && res.errorType === 'Not Allowed') {
         dispatchToastMessage({
@@ -323,6 +332,10 @@ const ChatHeader = ({
       getChannelInfo();
       getMessageLimit();
     }
+
+    return () => {
+      isActive = false;
+    };
   }, [
     isUserAuthenticated,
     RCInstance,
