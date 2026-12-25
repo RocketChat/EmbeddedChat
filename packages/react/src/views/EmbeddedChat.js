@@ -199,8 +199,12 @@ const EmbeddedChat = (props) => {
     let subscribed = true;
     const handleAuthChange = (user) => {
       if (user) {
-        const { isChannelPrivate } = useChannelStore.getState();
-        RCInstance.connect(isChannelPrivate)
+        const { channelInfo } = useChannelStore.getState();
+        const roomIsPrivate =
+          channelInfo?._id === RCInstance.rid
+            ? channelInfo?.t === 'p'
+            : undefined;
+        RCInstance.connect(roomIsPrivate)
           .then(() => {
             if (!subscribed || RCInstance.auth.currentUser !== user) return;
             console.log(`Connected to RocketChat ${RCInstance.host}`);
