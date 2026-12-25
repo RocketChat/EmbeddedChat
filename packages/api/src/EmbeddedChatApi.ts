@@ -7,6 +7,16 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
+const MAX_RETRY_COUNT = 10;
+
+// The socket and retry state that the SDK's connection holds but does not
+// declare on its public type.
+type RetryingConnection = DDPSDK["connection"] & {
+  ws?: WebSocket;
+  retryCount: number;
+  retryOptions: { retryTimer?: ReturnType<typeof setTimeout> };
+};
+
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -31,9 +41,10 @@ export default class EmbeddedChatApi {
     this.host = host;
     this.rid = rid;
     this.sdk = DDPSDK.create(this.host, {
-      retryCount: 10,
+      retryCount: MAX_RETRY_COUNT,
       retryTime: 2000,
     });
+    this._registerReconnect();
     this.onMessageCallbacks = [];
     this.onMessageDeleteCallbacks = [];
     this.onTypingStatusCallbacks = [];
@@ -58,6 +69,62 @@ export default class EmbeddedChatApi {
         "X-Auth-Token": authToken,
       });
     }
+  }
+
+  private get _connection() {
+    return this.sdk.connection as RetryingConnection;
+  }
+
+  /**
+   * Keeps the realtime connection retrying after a drop, until close() is called.
+   */
+  private _registerReconnect() {
+    const connection = this._connection;
+
+    connection.on("connected", () => {
+      connection.retryCount = 0;
+    });
+
+    // The SDK only starts its timeout after the handshake, so a server that
+    // accepts the socket and never answers would block the retries. Without the
+    // heartbeat, because a pong would restart the timeout before the handshake.
+    connection.on("connecting", () => {
+      const timeoutControl = this.sdk.timeoutControl as unknown as {
+        reset(): void;
+        heartbeatId?: ReturnType<typeof setTimeout>;
+      };
+      timeoutControl.reset();
+      clearTimeout(timeoutControl.heartbeatId);
+
+      // The SDK sends nothing after a login until it is answered. If the answer
+      // is lost with the old socket, not even the handshake would be sent.
+      const { dispatcher } = this.sdk.client as unknown as {
+        dispatcher: {
+          queue: { wait: boolean }[];
+          sendOutstandingBlocks(): void;
+        };
+      };
+      dispatcher.queue = dispatcher.queue.filter(({ wait }) => !wait);
+      dispatcher.sendOutstandingBlocks();
+    });
+
+    // The SDK never resets its retry count and gives up at the maximum.
+    connection.on("disconnected", () => {
+      connection.retryCount = Math.min(
+        connection.retryCount,
+        MAX_RETRY_COUNT - 1
+      );
+    });
+
+    // When the server stops answering, the SDK closes the socket and does not
+    // retry. Its close event can arrive after the new socket is open, and the
+    // SDK would then treat the new connection as dropped.
+    this.sdk.timeoutControl.on("timeout", () => {
+      if (connection.ws) {
+        connection.ws.onclose = null;
+      }
+      connection.reconnect().catch(() => {});
+    });
   }
 
   private _registerAuthListener() {
@@ -283,12 +350,15 @@ export default class EmbeddedChatApi {
   }
 
   private async _doConnect(generation: number, isChannelPrivate?: boolean) {
+    // A close() or a later connect() while this waits ends this attempt.
     const isStale = () => generation !== this._connectionGeneration;
+    this._closeConnection(); // before connection, all previous subscriptions should be cancelled
     try {
-      this._activeSubscriptions.forEach((sub) => sub.stop());
-      this._activeSubscriptions = [];
-      this.sdk.connection.close();
-      await this.sdk.connection.connect();
+      // The SDK's promise only covers the first attempt, not the retries.
+      await new Promise<void>((resolve, reject) => {
+        this._connection.once("connected", () => resolve());
+        this._connection.connect().then(() => resolve(), reject);
+      });
       if (isStale()) {
         return;
       }
@@ -300,7 +370,18 @@ export default class EmbeddedChatApi {
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
         this._applyCredentials(currentUser);
-        await this.sdk.account.loginWithToken(token);
+        // Log in again if the connection drops before the login is answered.
+        await new Promise<void>((resolve, reject) => {
+          const login = () => {
+            if (isStale()) return;
+            this.sdk.account.loginWithToken(token).then(() => {
+              stop();
+              resolve();
+            }, reject);
+          };
+          const stop = this._connection.on("connected", login);
+          login();
+        });
         if (isStale()) {
           return;
         }
@@ -583,8 +664,18 @@ export default class EmbeddedChatApi {
   async close() {
     this._connectionGeneration += 1;
     this._connectPromise = null;
+    this._closeConnection();
+  }
+
+  private _closeConnection() {
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
+    const connection = this._connection;
+    clearTimeout(connection.retryOptions.retryTimer);
+    // connect() closes the old socket first. If its close event arrives late,
+    // the SDK would treat the new connection as dropped.
+    if (connection.ws) connection.ws.onclose = null;
+    this.sdk.timeoutControl.stop();
     this.sdk.connection.close();
   }
 

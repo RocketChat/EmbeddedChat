@@ -24,8 +24,14 @@ function attachConnectStubs(api, overrides = {}) {
     connection: { connect: async () => {}, close: () => {} },
     account: { loginWithToken: async () => {} },
     stream: () => ({ stop: () => {} }),
+    timeoutControl: { stop: () => {} },
     ...overrides.sdk,
   };
+  Object.assign(api.sdk.connection, {
+    once: () => {},
+    on: () => () => {},
+    retryOptions: {},
+  });
   api.auth = {
     getCurrentUser: async () => ({ authToken: "tok" }),
     ...overrides.auth,
