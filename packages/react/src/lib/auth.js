@@ -1,19 +1,31 @@
 async function saveTokenLocalStorage(token, key = 'ec_token') {
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem(key, token);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, token);
+    }
+  } catch {
+    // Ignore storage access or quota errors
   }
 }
 
 async function getTokenLocalStorage(key = 'ec_token') {
-  if (typeof localStorage !== 'undefined') {
-    return localStorage.getItem(key);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(key);
+    }
+  } catch {
+    return null;
   }
   return null;
 }
 
 async function deleteTokenLocalStorage(key = 'ec_token') {
-  if (typeof localStorage !== 'undefined') {
-    localStorage.removeItem(key);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage access errors
   }
 }
 
