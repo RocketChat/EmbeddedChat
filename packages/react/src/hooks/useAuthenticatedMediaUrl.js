@@ -7,9 +7,11 @@ import RCContext from '../context/RCInstance';
 const authSessionTrackers = new WeakMap();
 const MAX_CACHE_SIZE = 100;
 const REDIRECT_EXPIRY_BUFFER_MS = 5000;
-let globalCacheEpoch = 0;
 
-const getCredentialsFromUser = (user, RCInstance) => {
+export const getCredentialsFromUser = (user, RCInstance) => {
+  if (!user) {
+    return { token: null, userId: null };
+  }
   const token =
     user?.authToken || user?.data?.authToken || RCInstance?.token || null;
   const userId =
@@ -26,16 +28,7 @@ const resetTrackerCache = (tracker) => {
   tracker.sessionId += 1;
 };
 
-const syncTrackerEpoch = (tracker) => {
-  if (tracker.globalEpoch !== globalCacheEpoch) {
-    resetTrackerCache(tracker);
-    tracker.globalEpoch = globalCacheEpoch;
-  }
-};
-
 const syncTrackerCredentials = (tracker, token, userId) => {
-  syncTrackerEpoch(tracker);
-
   if (!token || !userId) {
     if (
       tracker.token !== null ||
@@ -63,14 +56,12 @@ const getOrCreateAuthTracker = (auth, RCInstance) => {
 
   let tracker = authSessionTrackers.get(auth);
   if (tracker) {
-    syncTrackerEpoch(tracker);
     return tracker;
   }
 
   const initialCreds = getCredentialsFromUser(auth.currentUser, RCInstance);
   tracker = {
     sessionId: 1,
-    globalEpoch: globalCacheEpoch,
     token: initialCreds.token,
     userId: initialCreds.userId,
     entries: new Map(),
@@ -118,7 +109,6 @@ const cacheEntry = (tracker, userId, url, entry) => {
   if (entry.kind === 'redirect' && !isCachedEntryFresh(entry)) {
     return;
   }
-  syncTrackerEpoch(tracker);
   if (tracker.entries.size >= MAX_CACHE_SIZE) {
     const oldestKey = tracker.entries.keys().next().value;
     tracker.entries.delete(oldestKey);
@@ -134,9 +124,7 @@ export const clearMediaBlobCache = (auth) => {
       tracker.token = null;
       tracker.userId = null;
     }
-    return;
   }
-  globalCacheEpoch += 1;
 };
 
 /**
@@ -190,9 +178,32 @@ export const isProtectedFileUpload = (mediaPath, host) => {
   }
 };
 
+const fetchWithAuth = async (targetUrl, { token, userId, signal }) => {
+  const response = await fetch(targetUrl, {
+    method: 'GET',
+    headers: {
+      'X-Auth-Token': token,
+      'X-User-Id': userId,
+    },
+    redirect: 'error',
+    cache: 'no-store',
+    signal,
+  });
+
+  if (!response.ok) {
+    const error = new Error(
+      `Media fetch failed with status ${response.status}`
+    );
+    error.status = response.status;
+    throw error;
+  }
+
+  return response;
+};
+
 /**
  * Fetches a protected Rocket.Chat /file-upload/ asset using auth headers with
- * redirect: 'error' and replyWithRedirectUrl=true.
+ * redirect: 'error', cache: 'no-store', and replyWithRedirectUrl=true.
  *
  * Returns either:
  * - { kind: 'redirect', url, expiresAt } for S3/GCS signed redirects
@@ -207,23 +218,11 @@ export const fetchProtectedMediaResult = async ({
   const requestUrl = new URL(url);
   requestUrl.searchParams.set('replyWithRedirectUrl', 'true');
 
-  const response = await fetch(requestUrl.toString(), {
-    method: 'GET',
-    headers: {
-      'X-Auth-Token': token,
-      'X-User-Id': userId,
-    },
-    redirect: 'error',
+  const response = await fetchWithAuth(requestUrl.toString(), {
+    token,
+    userId,
     signal,
   });
-
-  if (!response.ok) {
-    const error = new Error(
-      `Media fetch failed with status ${response.status}`
-    );
-    error.status = response.status;
-    throw error;
-  }
 
   const contentType = response.headers?.get?.('content-type') || '';
   if (contentType.includes('application/json')) {
@@ -234,23 +233,11 @@ export const fetchProtectedMediaResult = async ({
       // redirects; fetch the original URL without replyWithRedirectUrl=true.
       const directUrl = new URL(url);
       directUrl.searchParams.delete('replyWithRedirectUrl');
-      const directResponse = await fetch(directUrl.toString(), {
-        method: 'GET',
-        headers: {
-          'X-Auth-Token': token,
-          'X-User-Id': userId,
-        },
-        redirect: 'error',
+      const directResponse = await fetchWithAuth(directUrl.toString(), {
+        token,
+        userId,
         signal,
       });
-
-      if (!directResponse.ok) {
-        const error = new Error(
-          `Media fetch failed with status ${directResponse.status}`
-        );
-        error.status = directResponse.status;
-        throw error;
-      }
 
       return {
         kind: 'blob',
@@ -294,43 +281,6 @@ export const fetchProtectedMediaResult = async ({
   };
 };
 
-/**
- * Fetches a protected media asset as a Blob. For S3/GCS signed redirects, the
- * second request is made without Rocket.Chat authentication headers.
- */
-export const fetchProtectedMediaBlob = async ({
-  url,
-  token,
-  userId,
-  signal,
-}) => {
-  const result = await fetchProtectedMediaResult({
-    url,
-    token,
-    userId,
-    signal,
-  });
-
-  if (result.kind === 'blob') {
-    return result.blob;
-  }
-
-  const signedResponse = await fetch(result.url, {
-    method: 'GET',
-    signal,
-  });
-
-  if (!signedResponse.ok) {
-    const error = new Error(
-      `Signed media fetch failed with status ${signedResponse.status}`
-    );
-    error.status = signedResponse.status;
-    throw error;
-  }
-
-  return signedResponse.blob();
-};
-
 const useAuthenticatedMediaUrl = (mediaPath, host) => {
   const { RCInstance } = useContext(RCContext);
   const effectiveHost = host || RCInstance?.getHost?.() || '';
@@ -352,6 +302,13 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       if (activeBlobUrlRef.current) {
         URL.revokeObjectURL(activeBlobUrlRef.current);
         activeBlobUrlRef.current = null;
+      }
+    };
+
+    const clearProtectedMedia = () => {
+      if (isMounted) {
+        cleanupActiveBlobUrl();
+        setMediaUrl('');
       }
     };
 
@@ -407,10 +364,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
           activeController.abort();
           activeController = null;
         }
-        if (isMounted) {
-          cleanupActiveBlobUrl();
-          setMediaUrl(cleanUrl);
-        }
+        clearProtectedMedia();
         return;
       }
 
@@ -424,15 +378,12 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         return;
       }
 
-      // Cancel previous in-flight fetch for this hook instance and immediately
-      // revoke/clear any previous session's media URL before loading the new session.
+      // Cancel previous in-flight fetch and clear any previous session's media URL
+      // immediately before checking cache or starting the new session's request.
       if (activeController) {
         activeController.abort();
       }
-      if (isMounted) {
-        cleanupActiveBlobUrl();
-        setMediaUrl('');
-      }
+      clearProtectedMedia();
       activeController = new AbortController();
       const { signal } = activeController;
       lastSessionKey = sessionKey;
@@ -453,19 +404,13 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         targetUrl = new URL(cleanUrl);
         hostUrl = effectiveHost ? new URL(effectiveHost) : null;
       } catch (_) {
-        if (isMounted && !signal.aborted) {
-          cleanupActiveBlobUrl();
-          setMediaUrl(cleanUrl);
-        }
+        clearProtectedMedia();
         return;
       }
 
       // Strictly ensure target origin matches the configured Rocket.Chat host
       if (!hostUrl || targetUrl.origin !== hostUrl.origin) {
-        if (isMounted && !signal.aborted) {
-          cleanupActiveBlobUrl();
-          setMediaUrl(cleanUrl);
-        }
+        clearProtectedMedia();
         return;
       }
 
@@ -491,9 +436,8 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         applyMediaResult(result, signal);
       } catch (err) {
         if (err.name !== 'AbortError' && isMounted && !signal.aborted) {
-          cleanupActiveBlobUrl();
-          // Gracefully fallback to cleanUrl on fetch error
-          setMediaUrl(cleanUrl);
+          lastSessionKey = null;
+          clearProtectedMedia();
         }
       }
     };
@@ -510,10 +454,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
           }
         })
         .catch(() => {
-          if (isMounted) {
-            cleanupActiveBlobUrl();
-            setMediaUrl(cleanUrl);
-          }
+          clearProtectedMedia();
         });
     } else {
       loadProtectedMedia(null);
@@ -532,8 +473,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
           activeController.abort();
           activeController = null;
         }
-        cleanupActiveBlobUrl();
-        setMediaUrl(cleanUrl);
+        clearProtectedMedia();
         return;
       }
       loadProtectedMedia(user);

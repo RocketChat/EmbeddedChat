@@ -11,9 +11,27 @@ import { Markdown } from '../Markdown';
 import RCContext from '../../context/RCInstance';
 import {
   fetchProtectedMediaResult,
+  getCredentialsFromUser,
   isProtectedFileUpload,
   resolveMediaUrl,
 } from '../../hooks/useAuthenticatedMediaUrl';
+
+const showDownloadErrorToast = (dispatchToastMessage, status) => {
+  if (status === 401 || status === 403) {
+    dispatchToastMessage({
+      type: 'error',
+      message:
+        'Access denied. You do not have permission to download this file.',
+    });
+    return;
+  }
+  dispatchToastMessage({
+    type: 'error',
+    message: status
+      ? `Download failed with status ${status}`
+      : 'Error downloading the file. Please try again.',
+  });
+};
 
 const triggerBlobDownload = (blob, filename) => {
   const downloadUrl = URL.createObjectURL(blob);
@@ -73,44 +91,30 @@ const AttachmentMetadata = ({
       const host = RCInstance?.getHost?.() || '';
       const resolvedUrl = resolveMediaUrl(sourceUrl, host);
       const isProtected = isProtectedFileUpload(sourceUrl, host);
-      const token =
-        RCInstance?.auth?.currentUser?.authToken ||
-        RCInstance?.auth?.currentUser?.data?.authToken ||
-        RCInstance?.token ||
-        null;
-      const userId =
-        RCInstance?.auth?.currentUser?.userId ||
-        RCInstance?.auth?.currentUser?.data?.userId ||
-        RCInstance?.auth?.currentUser?._id ||
-        RCInstance?.userId ||
-        null;
+      const currentUser =
+        RCInstance?.auth?.currentUser ||
+        (await RCInstance?.auth?.getCurrentUser?.());
+      const { token, userId } = getCredentialsFromUser(currentUser, RCInstance);
 
       const filename = attachment?.title || 'download';
 
+      const fetchAndTriggerDownload = async (targetUrl, fetchOptions) => {
+        const response = await fetch(targetUrl, fetchOptions);
+        if (!response.ok) {
+          showDownloadErrorToast(dispatchToastMessage, response.status);
+          return;
+        }
+        const blob = await response.blob();
+        triggerBlobDownload(blob, filename);
+      };
+
       const fetchExternalOrFallback = async (externalUrl) => {
         try {
-          const response = await fetch(externalUrl, { redirect: 'error' });
-          if (!response.ok) {
-            if (response.status === 401 || response.status === 403) {
-              dispatchToastMessage({
-                type: 'error',
-                message:
-                  'Access denied. You do not have permission to download this file.',
-              });
-            } else {
-              dispatchToastMessage({
-                type: 'error',
-                message: `Download failed with status ${response.status}`,
-              });
-            }
-            return;
-          }
-          const blob = await response.blob();
-          triggerBlobDownload(blob, filename);
+          await fetchAndTriggerDownload(externalUrl, { redirect: 'error' });
         } catch (fetchErr) {
           // If cross-origin storage (e.g. S3/GCS) omits CORS headers, fetch throws
           // TypeError; fall back to opening the validated external URL directly.
-          // Never fall back for unauthenticated Rocket.Chat /file-upload/ URLs.
+          // Never fall back for unauthenticated Rocket.Chat /file-upload/ or /ufs/ URLs.
           if (
             fetchErr?.name === 'TypeError' &&
             !isProtectedFileUpload(externalUrl, host)
@@ -124,7 +128,11 @@ const AttachmentMetadata = ({
         }
       };
 
-      if (isProtected && token && userId) {
+      if (isProtected) {
+        if (!token || !userId) {
+          showDownloadErrorToast(dispatchToastMessage, 401);
+          return;
+        }
         const result = await fetchProtectedMediaResult({
           url: resolvedUrl,
           token,
@@ -138,44 +146,11 @@ const AttachmentMetadata = ({
       } else if (/^https?:\/\//i.test(sourceUrl)) {
         await fetchExternalOrFallback(sourceUrl);
       } else {
-        const response = await fetch(sourceUrl);
-        if (!response.ok) {
-          if (response.status === 401 || response.status === 403) {
-            dispatchToastMessage({
-              type: 'error',
-              message:
-                'Access denied. You do not have permission to download this file.',
-            });
-          } else {
-            dispatchToastMessage({
-              type: 'error',
-              message: `Download failed with status ${response.status}`,
-            });
-          }
-          return;
-        }
-        const blob = await response.blob();
-        triggerBlobDownload(blob, filename);
+        await fetchAndTriggerDownload(sourceUrl);
       }
     } catch (error) {
       console.error('Error downloading the file:', error);
-      if (error?.status === 401 || error?.status === 403) {
-        dispatchToastMessage({
-          type: 'error',
-          message:
-            'Access denied. You do not have permission to download this file.',
-        });
-      } else if (error?.status) {
-        dispatchToastMessage({
-          type: 'error',
-          message: `Download failed with status ${error.status}`,
-        });
-      } else {
-        dispatchToastMessage({
-          type: 'error',
-          message: 'Error downloading the file. Please try again.',
-        });
-      }
+      showDownloadErrorToast(dispatchToastMessage, error?.status);
     } finally {
       setIsDownloading(false);
     }
