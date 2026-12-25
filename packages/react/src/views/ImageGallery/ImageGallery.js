@@ -69,23 +69,29 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
   useEffect(() => {
     let isMounted = true;
     const fetchAllImages = async () => {
-      const res = await RCInstance.getAllImages();
-      if (!isMounted) {
-        return;
-      }
-      if (res) {
-        if (res?.files) {
+      try {
+        const res = await RCInstance.getAllImages();
+        if (!isMounted) {
+          return;
+        }
+        if (res && res.success !== false && Array.isArray(res.files)) {
           const orderedFiles = sortFilesChronologically(res.files);
           setFiles(orderedFiles);
           const fileIndex = orderedFiles.findIndex(
             (file) => file._id === currentFileId
           );
           setCurrentFileIndex(fileIndex);
+        } else {
+          setImgFetchErr(true);
+        }
+      } catch (err) {
+        if (isMounted) {
+          setImgFetchErr(true);
+        }
+      } finally {
+        if (isMounted) {
           setLoading(false);
         }
-      } else {
-        setLoading(false);
-        setImgFetchErr(true);
       }
     };
     fetchAllImages();

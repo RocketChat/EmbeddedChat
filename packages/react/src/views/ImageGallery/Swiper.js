@@ -32,10 +32,17 @@ export function Swiper(props) {
       return;
     }
     swiperInstance.update();
+  }, [children]);
+
+  useEffect(() => {
+    const swiperInstance = swiperRef.current?.swiper;
+    if (!swiperInstance) {
+      return;
+    }
     if (typeof initialSlide === 'number' && initialSlide >= 0) {
       swiperInstance.slideTo(initialSlide, 0, false);
     }
-  }, [children, initialSlide]);
+  }, [initialSlide]);
 
   return (
     <swiper-container init="false" ref={swiperRef}>
