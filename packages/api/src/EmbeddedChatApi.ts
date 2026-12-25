@@ -16,6 +16,7 @@ export default class EmbeddedChatApi {
   onTypingStatusCallbacks: ((users: string[]) => void)[];
   onActionTriggeredCallbacks: ((data: any) => void)[];
   onUiInteractionCallbacks: ((data: any) => void)[];
+  onReconnectCallbacks: (() => void)[];
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
@@ -40,6 +41,7 @@ export default class EmbeddedChatApi {
     this.typingUsers = [];
     this.onActionTriggeredCallbacks = [];
     this.onUiInteractionCallbacks = [];
+    this.onReconnectCallbacks = [];
     this.auth = new RocketChatAuth({
       host: this.host,
       deleteToken,
@@ -333,6 +335,20 @@ export default class EmbeddedChatApi {
       );
       this._activeSubscriptions.push(roomMsgSub);
 
+      // The first "ready" is the initial subscription. The SDK subscribes again
+      // after a dropped connection, so any later one means the feed is back.
+      let wasReady = false;
+      const handleRoomSubChange = (payload: any) => {
+        if (isStale()) return;
+        roomMsgSub.onChange(handleRoomSubChange); // onChange only fires once
+        if (payload.msg !== "ready") return;
+        if (wasReady) {
+          this.onReconnectCallbacks.forEach((callback) => callback());
+        }
+        wasReady = true;
+      };
+      roomMsgSub.onChange(handleRoomSubChange);
+
       // Subscribe to room notifications (typing, delete)
       const notifyRoomSub = this.sdk.stream(
         "notify-room",
@@ -474,6 +490,16 @@ export default class EmbeddedChatApi {
 
   async removeUiInteractionListener(callback: (data: any) => void) {
     this.onUiInteractionCallbacks = this.onUiInteractionCallbacks.filter(
+      (c) => c !== callback
+    );
+  }
+
+  async addReconnectListener(callback: () => void) {
+    this.onReconnectCallbacks.push(callback);
+  }
+
+  async removeReconnectListener(callback: () => void) {
+    this.onReconnectCallbacks = this.onReconnectCallbacks.filter(
       (c) => c !== callback
     );
   }
