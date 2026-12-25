@@ -32,6 +32,7 @@ import { getMessageStyles } from './Message.styles';
 import useBubbleStyles from './BubbleVariant/useBubbleStyles';
 import UiKitMessageBlock from './uiKit/UiKitMessageBlock';
 import useFetchChatData from '../../hooks/useFetchChatData';
+import { useTranslation } from '../../i18n';
 
 const Message = ({
   message,
@@ -73,6 +74,7 @@ const Message = ({
   const openThread = useMessageStore((state) => state.openThread);
   const { getStarredMessages, getPinnedMessages } = useFetchChatData();
   const dispatchToastMessage = useToastBarDispatch();
+  const { t } = useTranslation();
   const { editMessage, setEditMessage } = useMessageStore((state) => ({
     editMessage: state.editMessage,
     setEditMessage: state.setEditMessage,
@@ -125,13 +127,13 @@ const Message = ({
       await RCInstance.starMessage(msg._id);
       dispatchToastMessage({
         type: 'success',
-        message: 'Message starred',
+        message: t('Message_starred'),
       });
     } else {
       await RCInstance.unstarMessage(msg._id);
       dispatchToastMessage({
         type: 'success',
-        message: 'Message unstarred',
+        message: t('Message_unstarred'),
       });
     }
     getStarredMessages();
@@ -147,12 +149,12 @@ const Message = ({
       msg.pinned = isPinned;
       dispatchToastMessage({
         type: 'error',
-        message: 'Error pinning message',
+        message: t('Error_pinning_message'),
       });
     } else {
       dispatchToastMessage({
         type: 'success',
-        message: isPinned ? 'Message unpinned' : 'Message pinned',
+        message: isPinned ? t('Message_unpinned') : t('Message_pinned'),
       });
       getPinnedMessages();
     }
@@ -169,12 +171,12 @@ const Message = ({
       await navigator.clipboard.writeText(textToCopy);
       dispatchToastMessage({
         type: 'success',
-        message: 'Message copied successfully',
+        message: t('Message_copied_successfully'),
       });
     } catch (error) {
       dispatchToastMessage({
         type: 'error',
-        message: 'Error in copying message',
+        message: t('Error_copying_message'),
       });
     }
   };
@@ -207,12 +209,12 @@ const Message = ({
       await navigator.clipboard.writeText(messageLink);
       dispatchToastMessage({
         type: 'success',
-        message: 'Message link copied successfully',
+        message: t('Message_link_copied_successfully'),
       });
     } catch (err) {
       dispatchToastMessage({
         type: 'error',
-        message: 'Error in copying message link',
+        message: t('Error_copying_message_link'),
       });
     }
   };
@@ -223,12 +225,12 @@ const Message = ({
     if (res.success) {
       dispatchToastMessage({
         type: 'success',
-        message: 'Message deleted successfully',
+        message: t('Message_deleted_successfully'),
       });
     } else {
       dispatchToastMessage({
         type: 'error',
-        message: 'Error in deleting message',
+        message: t('Error_deleting_message'),
       });
     }
     getStarredMessages();
