@@ -12,8 +12,8 @@ function timeAgo(dateParam, locale) {
   const hours = Math.round(minutes / 60);
   const days = Math.round(hours / 24);
   const weeks = Math.round(days / 7);
-  const months = new Date(date).getMonth() - new Date().getMonth();
-  const years = new Date(date).getFullYear() - new Date().getFullYear();
+  const months = Math.round(days / 30);
+  const years = Math.round(months / 12);
 
   if (Math.abs(seconds) < 60) {
     return int.format(seconds, 'seconds');
