@@ -81,7 +81,7 @@ export const MessageAggregator = ({
               const childElement = document.getElementById(
                 `ec-message-body-${msgId}`
               );
-              element = childElement.closest('.ec-message');
+              element = childElement?.closest('.ec-message');
 
               if (element) {
                 element.scrollIntoView({
@@ -108,7 +108,7 @@ export const MessageAggregator = ({
           const childElement = document.getElementById(
             `ec-message-body-${msgId}`
           );
-          element = childElement.closest('.ec-message');
+          element = childElement?.closest('.ec-message');
 
           if (element) {
             setShowSidebar(false);
@@ -150,8 +150,8 @@ export const MessageAggregator = ({
       }}
       {...(viewType === 'Popup'
         ? {
-            isPopupHeader: true,
-          }
+          isPopupHeader: true,
+        }
         : {})}
     >
       {fetching || loading ? (
