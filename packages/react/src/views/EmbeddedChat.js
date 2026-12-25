@@ -116,6 +116,7 @@ const EmbeddedChat = (props) => {
 
   const setIsLoginIn = useLoginStore((state) => state.setIsLoginIn);
   const setMessages = useMessageStore((state) => state.setMessages);
+  const leaveConversation = useMessageStore((state) => state.leaveConversation);
 
   if (isClosable && !setClosableState) {
     throw Error(
@@ -154,6 +155,7 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName(null);
     setAuthenticatedUserRoles([]);
     setMessages([]);
+    leaveConversation();
 
     setRCInstance(newRCInstance);
     oldRCInstance.close().catch((e) => console.error(e?.message || e));
@@ -168,6 +170,7 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName,
     setAuthenticatedUserRoles,
     setMessages,
+    leaveConversation,
   ]);
 
   useEffect(
@@ -199,6 +202,13 @@ const EmbeddedChat = (props) => {
     let subscribed = true;
     const handleAuthChange = (user) => {
       if (user) {
+        const me = user.me || user.data?.me;
+        const { userId } = useUserStore.getState();
+        // A new login can replace the user without a sign-out in between.
+        if (me && userId && me._id !== userId) {
+          setAuthenticatedUserId(me._id);
+          leaveConversation();
+        }
         const { channelInfo } = useChannelStore.getState();
         const roomIsPrivate =
           channelInfo?._id === RCInstance.rid
@@ -208,7 +218,6 @@ const EmbeddedChat = (props) => {
           .then(() => {
             if (!subscribed || RCInstance.auth.currentUser !== user) return;
             console.log(`Connected to RocketChat ${RCInstance.host}`);
-            const me = user.me || user.data?.me;
             if (me) {
               setAuthenticatedAvatarUrl(me.avatarUrl);
               setAuthenticatedUsername(me.username);
@@ -223,6 +232,7 @@ const EmbeddedChat = (props) => {
         // Close the DDP connection on logout so the next login gets a fresh connection.
         RCInstance.close().catch(console.error);
         setIsUserAuthenticated(false);
+        leaveConversation();
       }
     };
     RCInstance.auth.onAuthChange(handleAuthChange);
@@ -239,6 +249,7 @@ const EmbeddedChat = (props) => {
     setIsUserAuthenticated,
     setAuthenticatedAvatarUrl,
     setAuthenticatedUsername,
+    leaveConversation,
   ]);
 
   useEffect(() => {
