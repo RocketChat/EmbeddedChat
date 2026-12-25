@@ -23,7 +23,15 @@ const MessageGenericPreviewContent = ({
       style={{ ...style, ...styleOverrides }}
     >
       {thumb}
-      <Box className="ec-message-generic-preview__content-wrapper" {...props} />
+      <Box
+        css={css`
+          min-width: 0;
+          flex: 1;
+          overflow-wrap: break-word;
+        `}
+        className="ec-message-generic-preview__content-wrapper"
+        {...props}
+      />
     </Box>
   );
 };
