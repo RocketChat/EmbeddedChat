@@ -22,7 +22,9 @@ export function Swiper(props) {
 
     Object.assign(el, params);
     el.initialize();
-    return undefined;
+    return () => {
+      el.swiper?.destroy?.(true, true);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

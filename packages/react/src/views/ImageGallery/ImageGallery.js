@@ -68,9 +68,11 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
 
   useEffect(() => {
     let isMounted = true;
+    setLoading(true);
+    setImgFetchErr(false);
     const fetchAllImages = async () => {
       try {
-        const res = await RCInstance.getAllImages();
+        const res = await RCInstance?.getAllImages?.();
         if (!isMounted) {
           return;
         }
