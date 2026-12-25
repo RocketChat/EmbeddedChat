@@ -338,3 +338,74 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi REST errors", () => {
+  // sdk.rest.send() rejects every non-2xx reply with the raw Response.
+  function createRestApi(replies) {
+    const calls = [];
+    const api = Object.create(EmbeddedChatApi.prototype);
+    api.rid = "room-123";
+    api.sdk = {
+      rest: {
+        send: async (endpoint) => {
+          calls.push(endpoint);
+          const response = replies.shift();
+          if (!response.ok) throw response;
+          return response;
+        },
+      },
+    };
+    return { api, calls };
+  }
+
+  it("saves a suggested username when the chosen one is taken", async () => {
+    const { api, calls } = createRestApi([
+      Response.json(
+        { success: false, errorType: "error-could-not-save-identity" },
+        { status: 400 }
+      ),
+      Response.json({ success: true, result: "jane.doe-1" }),
+      Response.json({ success: true }),
+    ]);
+
+    assert.deepEqual(await api.updateUserUsername("user-1", "Jane Doe"), {
+      success: true,
+    });
+    assert.deepEqual(calls, [
+      "/v1/users.update",
+      "/v1/users.getUsernameSuggestion",
+      "/v1/users.update",
+    ]);
+  });
+
+  it("does not suggest a username for other errors", async () => {
+    const { api, calls } = createRestApi([
+      Response.json(
+        { success: false, errorType: "error-not-allowed" },
+        { status: 400 }
+      ),
+    ]);
+
+    await api.updateUserUsername("user-1", "Jane Doe");
+    assert.deepEqual(calls, ["/v1/users.update"]);
+  });
+
+  it("returns the errorType of a failed rooms.info from channelInfo", async () => {
+    const { api } = createRestApi([
+      Response.json(
+        { success: false, errorType: "error-room-not-found" },
+        { status: 400 }
+      ),
+    ]);
+
+    const res = await api.channelInfo();
+    assert.equal(res.errorType, "error-room-not-found");
+  });
+
+  it("keeps the raw Response when the error body is not JSON", async () => {
+    const response = new Response("Bad gateway", { status: 502 });
+    const { api } = createRestApi([response]);
+
+    assert.equal(await api.channelInfo(), response);
+  });
+});

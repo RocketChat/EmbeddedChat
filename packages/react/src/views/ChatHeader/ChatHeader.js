@@ -317,7 +317,8 @@ const ChatHeader = ({
         setIsChannelArchived(true);
         const roomInfo = await RCInstance.getRoomInfo();
         if (!isActive || RCInstance.rid !== requestRoomId) return;
-        setChannelInfo(roomInfo?.room);
+        // rooms.info also fails for archived rooms on some server versions.
+        if (roomInfo?.room) setChannelInfo(roomInfo.room);
       } else if ('errorType' in res && res.errorType === 'Not Allowed') {
         dispatchToastMessage({
           type: 'error',

@@ -81,8 +81,13 @@ export default class EmbeddedChatApi {
       options.headers = { "Content-Type": "application/json" };
       options.body = typeof body === "string" ? body : JSON.stringify(body);
     }
-    const response = await this.sdk.rest.send(endpoint, method, options);
-    return response.json();
+    try {
+      const response = await this.sdk.rest.send(endpoint, method, options);
+      return await response.json();
+    } catch (err) {
+      // send() rejects a failed request with the raw Response, but callers need the errorType from its body.
+      throw err instanceof Response ? await err.json().catch(() => err) : err;
+    }
   }
 
   private async _restUpload(endpoint: string, formData: FormData) {
@@ -543,13 +548,10 @@ export default class EmbeddedChatApi {
           data: { username: newUserName },
         });
       } catch (err: any) {
-        // sdk.rest.send() rejects a 400 with the raw Response, so read the body to get errorType.
-        const error =
-          err instanceof Response ? await err.json().catch(() => ({})) : err;
-        if (error?.errorType === "error-could-not-save-identity") {
+        if (err?.errorType === "error-could-not-save-identity") {
           return await this.updateUserNameThroughSuggestion(userid);
         }
-        console.error(err instanceof Error ? err.message : error);
+        console.error(err instanceof Error ? err.message : err);
       }
     } else {
       return this.updateUserNameThroughSuggestion(userid);
