@@ -31,15 +31,14 @@ export class Api {
     method: string = "GET",
     endpoint: string,
     data: any,
-    config: RequestInit
+    config: RequestInit = {}
   ) {
     const url = new URL(endpoint, this.baseUrl).toString();
     const response = await fetch(url, {
-      body: data ? JSON.stringify(data) : undefined,
+      ...this.getFetchConfig(config),
+      body:
+        data !== null && data !== undefined ? JSON.stringify(data) : undefined,
       method,
-      headers: {
-        ...config.headers,
-      },
     });
     if (!response.ok) {
       throw new ApiError(response, "Failed Api Request for " + endpoint);
@@ -50,15 +49,15 @@ export class Api {
   }
 
   async post(endpoint: string, data: any, config: RequestInit = {}) {
-    return this.request("POST", endpoint, data, this.getFetchConfig(config));
+    return this.request("POST", endpoint, data, config);
   }
   async get(endpoint: string, config: RequestInit = {}) {
-    return this.request("GET", endpoint, null, this.getFetchConfig(config));
+    return this.request("GET", endpoint, null, config);
   }
   async put(endpoint: string, data: any, config: RequestInit = {}) {
-    return this.request("PUT", endpoint, data, this.getFetchConfig(config));
+    return this.request("PUT", endpoint, data, config);
   }
   async delete(endpoint: string, config: RequestInit = {}) {
-    return this.request("DELETE", endpoint, null, this.getFetchConfig(config));
+    return this.request("DELETE", endpoint, null, config);
   }
 }
