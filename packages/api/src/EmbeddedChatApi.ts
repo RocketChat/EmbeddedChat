@@ -81,8 +81,13 @@ export default class EmbeddedChatApi {
       options.headers = { "Content-Type": "application/json" };
       options.body = typeof body === "string" ? body : JSON.stringify(body);
     }
-    const response = await this.sdk.rest.send(endpoint, method, options);
-    return response.json();
+    try {
+      const response = await this.sdk.rest.send(endpoint, method, options);
+      return await response.json();
+    } catch (err) {
+      // send() rejects a failed request with the raw Response, but callers need the errorType from its body.
+      throw err instanceof Response ? await err.json().catch(() => err) : err;
+    }
   }
 
   private async _restUpload(endpoint: string, formData: FormData) {
