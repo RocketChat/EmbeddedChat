@@ -21,7 +21,8 @@ import useLayoutStore from '../../store/layoutStore';
 const ThemeLab = () => {
   const { generatedTheme, generateTheme } = useThemeGenerator();
   const dispatchToastMessage = useToastBarDispatch();
-  const styles = getThemeLabStyles(useTheme());
+  const { theme } = useTheme();
+  const styles = getThemeLabStyles({ theme });
   const setThemeLabOpen = useLayoutStore((state) => state.setThemeLabOpen);
   const [paletteActive, setPaletteAction] = useState(true);
   const [themeModalOpen, setThemeModalOpen] = useState(false);
@@ -119,6 +120,7 @@ const ThemeLab = () => {
                   top: '10px',
                   right: '10px',
                   cursor: 'pointer',
+                  color: theme?.commonColors?.white || '#f8f8f2',
                 }}
                 onClick={handleCopyToClipboard}
               />
