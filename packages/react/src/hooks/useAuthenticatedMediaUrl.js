@@ -127,8 +127,10 @@ export const clearMediaBlobCache = (auth) => {
   }
 };
 
+const normalizeBasePath = (pathname) => pathname.replace(/\/+$/, '');
+
 /**
- * Resolves a media path relative to the host if needed.
+ * Resolves a media path relative to the host (preserving any host subpath) if needed.
  */
 export const resolveMediaUrl = (mediaPath, host) => {
   if (!mediaPath || typeof mediaPath !== 'string') {
@@ -141,8 +143,25 @@ export const resolveMediaUrl = (mediaPath, host) => {
   }
 
   try {
-    const targetUrl = isHttpUrl ? new URL(mediaPath) : new URL(mediaPath, host);
-    return targetUrl.toString();
+    if (isHttpUrl) {
+      return new URL(mediaPath).toString();
+    }
+
+    const hostUrl = new URL(host);
+    const basePath = normalizeBasePath(hostUrl.pathname);
+
+    if (mediaPath.startsWith('/') && !mediaPath.startsWith('//')) {
+      const hasBasePath =
+        basePath &&
+        (mediaPath === basePath || mediaPath.startsWith(`${basePath}/`));
+      const fullPath = hasBasePath ? mediaPath : `${basePath}${mediaPath}`;
+      return new URL(fullPath, hostUrl.origin).toString();
+    }
+
+    const baseHref = basePath
+      ? `${hostUrl.origin}${basePath}/`
+      : `${hostUrl.origin}/`;
+    return new URL(mediaPath, baseHref).toString();
   } catch (e) {
     return isHttpUrl ? mediaPath : `${host || ''}${mediaPath}`;
   }
@@ -162,16 +181,28 @@ export const isProtectedFileUpload = (mediaPath, host) => {
   }
 
   try {
-    const targetUrl = isHttpUrl ? new URL(mediaPath) : new URL(mediaPath, host);
+    const resolvedUrl = resolveMediaUrl(mediaPath, host);
+    const targetUrl = new URL(resolvedUrl);
     const hostUrl = host ? new URL(host) : null;
     const isSameHost = hostUrl
       ? targetUrl.origin === hostUrl.origin
       : !isHttpUrl;
 
+    if (!isSameHost) {
+      return false;
+    }
+
+    const basePath = hostUrl ? normalizeBasePath(hostUrl.pathname) : '';
+    const relativePathname =
+      basePath &&
+      (targetUrl.pathname === basePath ||
+        targetUrl.pathname.startsWith(`${basePath}/`))
+        ? targetUrl.pathname.slice(basePath.length) || '/'
+        : targetUrl.pathname;
+
     return (
-      isSameHost &&
-      (targetUrl.pathname.startsWith('/file-upload/') ||
-        targetUrl.pathname.startsWith('/ufs/'))
+      relativePathname.startsWith('/file-upload/') ||
+      relativePathname.startsWith('/ufs/')
     );
   } catch (e) {
     return false;
@@ -435,9 +466,16 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         cacheEntry(tracker, userId, cleanUrl, result);
         applyMediaResult(result, signal);
       } catch (err) {
-        if (err.name !== 'AbortError' && isMounted && !signal.aborted) {
+        if (err?.name !== 'AbortError' && isMounted && !signal.aborted) {
           lastSessionKey = null;
-          clearProtectedMedia();
+          if (err?.status === 401 || err?.status === 403) {
+            clearProtectedMedia();
+          } else {
+            // Keep direct URL fallback for network/CORS preflight errors (e.g. when
+            // Protect Uploaded Files is disabled and /file-upload lacks CORS headers).
+            cleanupActiveBlobUrl();
+            setMediaUrl(cleanUrl);
+          }
         }
       }
     };
