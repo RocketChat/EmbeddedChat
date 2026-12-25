@@ -302,12 +302,10 @@ export const getCommonRecorderStyles = (theme) => {
 
     leftSection: css`
       display: flex;
-      align-items: left;
     `,
 
     rightSection: css`
       display: flex;
-      align-items: right;
       margin-top: 0.3rem;
     `,
     modal: {
