@@ -339,6 +339,7 @@ export default class EmbeddedChatApi {
       // after a dropped connection, so any later one means the feed is back.
       let wasReady = false;
       const handleRoomSubChange = (payload: any) => {
+        if (isStale()) return;
         roomMsgSub.onChange(handleRoomSubChange); // onChange only fires once
         if (payload.msg !== "ready") return;
         if (wasReady) {
