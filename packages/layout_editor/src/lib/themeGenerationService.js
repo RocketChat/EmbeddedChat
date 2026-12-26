@@ -277,7 +277,9 @@ const requestAdapterSuggestion = async ({
     apiKey: apiKey.trim(),
     model,
     baseUrl,
-    tasks: { composer: { temperature: 0, maxTokens: 300 } },
+    // The cap includes thinking tokens on reasoning models, so it has to be far above the
+    // size of the theme JSON or the reply is cut off and fails to parse.
+    tasks: { composer: { temperature: 0, maxTokens: 4096 } },
   });
   const response = await adapter.sendPrompt(
     {
