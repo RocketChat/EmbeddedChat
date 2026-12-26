@@ -25,9 +25,15 @@ const SearchMessages = () => {
     }
 
     const timeoutId = setTimeout(async () => {
-      const { messages } = await RCInstance.getSearchMessages(text);
-      if (latestRequest.current === requestId) {
-        setMessageList(messages);
+      try {
+        const res = await RCInstance.getSearchMessages(text);
+        if (latestRequest.current === requestId) {
+          setMessageList(Array.isArray(res?.messages) ? res.messages : []);
+        }
+      } catch {
+        if (latestRequest.current === requestId) {
+          setMessageList([]);
+        }
       }
     }, 500);
 
