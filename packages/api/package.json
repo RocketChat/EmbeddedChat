@@ -7,7 +7,7 @@
   "typings": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node -e \"const esbuild=require('esbuild'),fs=require('fs'),{execFileSync}=require('child_process');try{esbuild.buildSync({entryPoints:['src/EmbeddedChatApi.test.mjs'],bundle:true,platform:'node',format:'esm',alias:{'@embeddedchat/auth':'../auth/src/index.ts'},external:['@rocket.chat/ddp-client','@rocket.chat/emitter'],outfile:'.test-bundle.mjs'});execFileSync(process.execPath,['--test','.test-bundle.mjs'],{stdio:'inherit'});}finally{fs.rmSync('.test-bundle.mjs',{force:true});}\"",
     "build": "rollup -c",
     "dev": "yarn parcel playground/index.html",
     "format": "prettier --write 'src/'",
