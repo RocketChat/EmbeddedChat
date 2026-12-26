@@ -1,34 +1,48 @@
 name: Pull Request Cleanup
 on:
-  pull_request_target:
-    types: [closed]
+  workflow_run:
+    workflows: [Pull Request Closed]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency: pr-preview-cleanup
 
 jobs:
   cleanup:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Check out deployed previews
         uses: actions/checkout@v4
         with:
           ref: gh-deploy
 
-      - name: Check if Deployment Exists
-        id: check_deployment
+      - name: Remove previews for closed pull requests
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -d "pulls/pr-${{ github.event.pull_request.number }}" ]; then
-          echo "deployment_exists=true" >> $GITHUB_ENV
-          else
-          echo "deployment_exists=false" >> $GITHUB_ENV
+          # Check GitHub directly, including for forks where workflow_run can
+          # omit the PR number. This also catches previews missed on prior runs.
+          for preview in pulls/pr-*; do
+            [[ -d "$preview" && ! -L "$preview" ]] || continue
+            [[ "$preview" =~ ^pulls/pr-([1-9][0-9]*)$ ]] || continue
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${BASH_REMATCH[1]}" --jq '.state')
+            if [[ "$state" == closed ]]; then
+              git rm -rq -- "$preview"
+            fi
+          done
+
+          if git diff --cached --quiet; then
+            exit 0
           fi
 
-      - name: Remove Deployment
-        if: env.deployment_exists == 'true'
-        run: |
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
-          git fetch origin gh-deploy
-          git checkout gh-deploy
-          git rm -r pulls/pr-${{github.event.pull_request.number}}
-          git commit -m "Remove deployment for PR #${{github.event.pull_request.number}}"
-          git push origin gh-deploy
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
+          git commit -m "Remove previews for closed pull requests"
+          git push origin HEAD:gh-deploy
