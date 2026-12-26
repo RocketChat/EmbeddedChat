@@ -10,7 +10,7 @@ export const THEME_PROVIDERS = {
   openai: { label: 'OpenAI', model: 'gpt-4o', baseUrl: 'https://api.openai.com/v1' },
   gemini: {
     label: 'Google Gemini',
-    model: 'gemini-2.0-flash',
+    model: 'gemini-helium',
     baseUrl: 'https://generativelanguage.googleapis.com',
   },
   fallback: { label: 'Deterministic fallback' },
@@ -277,7 +277,9 @@ const requestAdapterSuggestion = async ({
     apiKey: apiKey.trim(),
     model,
     baseUrl,
-    tasks: { composer: { temperature: 0, maxTokens: 300 } },
+    // The cap includes thinking tokens on reasoning models, so it has to be far above the
+    // size of the theme JSON or the reply is cut off and fails to parse.
+    tasks: { composer: { temperature: 0, maxTokens: 4096 } },
   });
   const response = await adapter.sendPrompt(
     {
