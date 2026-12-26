@@ -99,17 +99,13 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     name: state.name,
   }));
 
-  const {
-    isChannelPrivate,
-    isChannelReadOnly,
-    channelInfo,
-    isChannelArchived,
-  } = useChannelStore((state) => ({
-    isChannelPrivate: state.isChannelPrivate,
-    isChannelReadOnly: state.isChannelReadOnly,
-    channelInfo: state.channelInfo,
-    isChannelArchived: state.isChannelArchived,
-  }));
+  const { isChannelReadOnly, channelInfo, isChannelArchived } = useChannelStore(
+    (state) => ({
+      isChannelReadOnly: state.isChannelReadOnly,
+      channelInfo: state.channelInfo,
+      isChannelArchived: state.isChannelArchived,
+    })
+  );
 
   const { members, setMembersHandler } = useMemberStore((state) => ({
     members: state.members,
@@ -187,11 +183,28 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     RCInstance.getCommandsList()
       .then((response) => setCommands(response.commands || []))
       .catch(console.error);
+  }, [RCInstance, isUserAuthenticated]);
 
-    RCInstance.getChannelMembers(isChannelPrivate)
-      .then((channelMembers) => setMembersHandler(channelMembers.members || []))
+  useEffect(() => {
+    if (!isUserAuthenticated || channelInfo?._id !== RCInstance.rid) return;
+    let isActive = true;
+    const requestRoomId = RCInstance.rid;
+    RCInstance.getChannelMembers(channelInfo.t === 'p')
+      .then((channelMembers) => {
+        if (!isActive || RCInstance.rid !== requestRoomId) return;
+        setMembersHandler(channelMembers.members || []);
+      })
       .catch(console.error);
-  }, [RCInstance, isUserAuthenticated, isChannelPrivate, setMembersHandler]);
+    return () => {
+      isActive = false;
+    };
+  }, [
+    RCInstance,
+    isUserAuthenticated,
+    channelInfo?._id,
+    channelInfo?.t,
+    setMembersHandler,
+  ]);
 
   useEffect(() => {
     if (!aiAdapter) {

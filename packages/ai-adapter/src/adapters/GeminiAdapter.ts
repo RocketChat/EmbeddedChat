@@ -72,6 +72,14 @@ export class GeminiAdapter extends BaseAIAdapter {
       });
     }
 
+    // Gemini rejects a conversation whose first turn is a model turn, which
+    // happens whenever the history window starts with an assistant message.
+    // The current message is appended first, so slicing from the first user
+    // turn always leaves a payload that starts on a user turn.
+    const firstUserTurn = contents.findIndex((c) => c.role === "user");
+    const payloadContents =
+      firstUserTurn > 0 ? contents.slice(firstUserTurn) : contents;
+
     const res = await fetch(this.endpoint(task.model ?? this.config.model), {
       method: "POST",
       headers: {
@@ -79,7 +87,7 @@ export class GeminiAdapter extends BaseAIAdapter {
         ...this.config.headers,
       },
       body: JSON.stringify({
-        contents,
+        contents: payloadContents,
         ...(task.systemPrompt && {
           systemInstruction: {
             parts: [{ text: task.systemPrompt }],
