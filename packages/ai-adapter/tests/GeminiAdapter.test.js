@@ -91,6 +91,100 @@ test("GeminiAdapter sendPrompt formats contents and task configs correctly", asy
   assert.equal(body.generationConfig.maxOutputTokens, 100);
 });
 
+test("GeminiAdapter sendPrompt drops leading model turns when history starts with assistant", async () => {
+  let requestOptions = null;
+
+  mock.method(globalThis, "fetch", async (_url, options) => {
+    requestOptions = options;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "4" }] } }],
+      }),
+    };
+  });
+
+  const adapter = new GeminiAdapter({
+    apiKey: "test-api-key",
+    assistantUsername: "gemini-bot",
+  });
+
+  const context = {
+    roomId: "room-1",
+    userId: "u1",
+    history: [
+      {
+        _id: "1",
+        msg: "Hi Alice!",
+        u: { _id: "u2", username: "gemini-bot" },
+        ts: new Date(),
+      },
+    ],
+  };
+
+  await adapter.sendPrompt(context, "What is 2+2?");
+
+  const body = JSON.parse(requestOptions.body);
+  assert.equal(body.contents.length, 1);
+  assert.equal(body.contents[0].role, "user");
+  assert.equal(body.contents[0].parts[0].text, "What is 2+2?");
+});
+
+test("GeminiAdapter sendPrompt slices from first user turn while keeping later turns", async () => {
+  let requestOptions = null;
+
+  mock.method(globalThis, "fetch", async (_url, options) => {
+    requestOptions = options;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "4" }] } }],
+      }),
+    };
+  });
+
+  const adapter = new GeminiAdapter({
+    apiKey: "test-api-key",
+    assistantUsername: "gemini-bot",
+  });
+
+  const context = {
+    roomId: "room-1",
+    userId: "u1",
+    history: [
+      {
+        _id: "1",
+        msg: "Welcome!",
+        u: { _id: "u2", username: "gemini-bot" },
+        ts: new Date(),
+      },
+      {
+        _id: "2",
+        msg: "Hello bot",
+        u: { _id: "u1", username: "alice" },
+        ts: new Date(),
+      },
+      {
+        _id: "3",
+        msg: "Hi Alice!",
+        u: { _id: "u2", username: "gemini-bot" },
+        ts: new Date(),
+      },
+    ],
+  };
+
+  await adapter.sendPrompt(context, "What is 2+2?");
+
+  const body = JSON.parse(requestOptions.body);
+  assert.equal(body.contents.length, 3);
+  assert.equal(body.contents[0].role, "user");
+  assert.equal(body.contents[0].parts[0].text, "alice: Hello bot");
+  assert.equal(body.contents[1].role, "model");
+  assert.equal(body.contents[1].parts[0].text, "gemini-bot: Hi Alice!");
+  assert.equal(body.contents[2].role, "user");
+  assert.equal(body.contents[2].parts[0].text, "What is 2+2?");
+});
+
 test("GeminiAdapter sendPrompt throws error when response is not ok", async () => {
   mock.method(globalThis, "fetch", async () => ({
     ok: false,
