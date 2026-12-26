@@ -29,9 +29,23 @@ export class GeminiAdapter extends BaseAIAdapter {
   }
 
   private endpoint(model: string) {
-    const keyParam = this.config.apiKey ? `?key=${this.config.apiKey}` : "";
     const base = this.config.baseUrl.replace(/\/$/, "");
-    return `${base}/v1beta/models/${model}:generateContent${keyParam}`;
+    return `${base}/v1beta/models/${model}:generateContent`;
+  }
+
+  private getHeaders(
+    extraHeaders: Record<string, string> = {}
+  ): Record<string, string> {
+    const headers: Record<string, string> = {
+      ...extraHeaders,
+      ...this.config.headers,
+    };
+
+    if (this.config.apiKey) {
+      headers["x-goog-api-key"] = this.config.apiKey;
+    }
+
+    return headers;
   }
 
   async sendPrompt(context: AIContext, message: string): Promise<AIResponse> {
@@ -82,10 +96,9 @@ export class GeminiAdapter extends BaseAIAdapter {
 
     const res = await fetch(this.endpoint(task.model ?? this.config.model), {
       method: "POST",
-      headers: {
+      headers: this.getHeaders({
         "Content-Type": "application/json",
-        ...this.config.headers,
-      },
+      }),
       body: JSON.stringify({
         contents: payloadContents,
         ...(task.systemPrompt && {
@@ -125,10 +138,9 @@ export class GeminiAdapter extends BaseAIAdapter {
 
   async isAvailable(): Promise<boolean> {
     try {
-      const keyParam = this.config.apiKey ? `?key=${this.config.apiKey}` : "";
       const base = this.config.baseUrl.replace(/\/$/, "");
-      const res = await fetch(`${base}/v1beta/models${keyParam}`, {
-        headers: this.config.headers,
+      const res = await fetch(`${base}/v1beta/models`, {
+        headers: this.getHeaders(),
       });
       return res.ok;
     } catch {
