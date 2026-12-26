@@ -93,4 +93,16 @@ describe('Search Messages request ordering', () => {
     await act(async () => pending.alpha({ messages: [{ _id: 'alpha' }] }));
     expect(props().searchFiltered).toEqual([]);
   });
+
+  test('resets results to an empty array when search returns an error payload', async () => {
+    await search('alpha');
+    await act(async () => jest.advanceTimersByTime(500));
+    await act(async () => pending.alpha({ messages: [{ _id: 'alpha' }] }));
+    expect(props().searchFiltered).toEqual([{ _id: 'alpha' }]);
+
+    await search('broken');
+    await act(async () => jest.advanceTimersByTime(500));
+    await act(async () => pending.broken(new Error('Network error')));
+    expect(props().searchFiltered).toEqual([]);
+  });
 });
