@@ -21,7 +21,9 @@ describe('Search Messages request ordering', () => {
 
   const props = () => MessageAggregator.mock.calls.at(-1)[0];
   const search = (text) =>
-    act(async () => props().searchProps.handleInputChange({ target: { value: text } }));
+    act(async () =>
+      props().searchProps.handleInputChange({ target: { value: text } })
+    );
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -50,6 +52,19 @@ describe('Search Messages request ordering', () => {
     await act(async () => root.unmount());
     jest.useRealTimers();
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  test('sends one request when the result count changes', async () => {
+    await search('alpha');
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessages).toHaveBeenCalledWith('alpha');
+
+    const result = { _id: 'alpha', msg: 'alpha' };
+    await act(async () => pending.alpha({ messages: [result] }));
+    expect(props().searchFiltered).toEqual([result]);
+
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessages).toHaveBeenCalledTimes(1);
   });
 
   test('keeps beta results when alpha finishes last', async () => {
