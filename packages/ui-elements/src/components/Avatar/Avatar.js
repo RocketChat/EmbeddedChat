@@ -6,7 +6,7 @@ import { Icon } from '../Icon';
 import { Box } from '../Box';
 import { getAvatarStyles } from './Avatar.styles';
 
-export const Avatar = ({
+const AvatarWithFallback = ({
   size = '2.25rem',
   className = '',
   style = {},
@@ -44,3 +44,8 @@ export const Avatar = ({
     </AvatarContainer>
   );
 };
+
+// Keep a failed image in fallback mode only for its own URL.
+export const Avatar = ({ url, ...props }) => (
+  <AvatarWithFallback key={url} url={url} {...props} />
+);
