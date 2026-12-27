@@ -4,8 +4,7 @@ import { useChannelStore, useMessageStore } from '../../store';
 import { useRCContext } from '../../context/RCInstance';
 import { MessageAggregator } from './common/MessageAggregator';
 
-const FileGallery = () => {
-  const { RCInstance } = useRCContext();
+const RoomFileGallery = ({ RCInstance }) => {
   const { variantOverrides } = useComponentOverrides('FileGallery');
   const viewType = variantOverrides.viewType || 'Sidebar';
 
@@ -91,6 +90,16 @@ const FileGallery = () => {
       type="file"
       searchFiltered={filteredFiles}
       viewType={viewType}
+    />
+  );
+};
+
+const FileGallery = () => {
+  const { RCInstance } = useRCContext();
+  return (
+    <RoomFileGallery
+      key={JSON.stringify([RCInstance.host, RCInstance.rid])}
+      RCInstance={RCInstance}
     />
   );
 };
