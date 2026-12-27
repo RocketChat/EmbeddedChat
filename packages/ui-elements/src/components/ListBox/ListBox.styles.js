@@ -8,6 +8,7 @@ const getListBoxStyles = (theme) => {
       max-height: 145px;
       border: 1px solid ${theme.colors.border};
       border-radius: 0.2rem;
+      background-color: ${theme.colors.background};
       color: ${theme.colors.secondaryForeground};
     `,
 
