@@ -103,7 +103,11 @@ const ListBox = ({
             role="presentation"
             css={styles.listItem}
             ref={(el) => setItemRef(el, index)}
-            onClick={() => handleOptionClick(option)}
+            onClick={(event) => {
+              // Checkbox labels also activate their input. Let onChange handle both.
+              if (multi && event.target.closest('label')) return;
+              handleOptionClick(option);
+            }}
             style={{
               backgroundColor: index === optionIndex && theme.colors.primary,
               color: index === optionIndex && theme.colors.primaryForeground,
@@ -120,7 +124,7 @@ const ListBox = ({
                   value={option.value}
                   css={styles.checkbox}
                   checked={value?.includes(option.value)}
-                  onChange={() => {}}
+                  onChange={() => handleOptionClick(option)}
                 />
                 <Box
                   css={css`
