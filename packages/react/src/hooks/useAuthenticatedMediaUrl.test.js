@@ -1,3 +1,7 @@
+/**
+ * @jest-environment jsdom
+ */
+/* eslint-env jest */
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import RCContext from '../context/RCInstance';
@@ -79,7 +83,7 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
   let root;
 
   beforeEach(() => {
-    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    window.IS_REACT_ACT_ENVIRONMENT = true;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -89,6 +93,7 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
     act(() => {
       root.unmount();
     });
+    delete window.IS_REACT_ACT_ENVIRONMENT;
     container.remove();
     global.fetch = originalFetch;
     jest.restoreAllMocks();
@@ -96,7 +101,7 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
 
   const TestImage = ({ mediaPath, host }) => {
     const src = useAuthenticatedMediaUrl(mediaPath, host);
-    return <img alt="test" src={src || ''} />;
+    return <img alt="test" src={src || undefined} />;
   };
 
   const renderWithAuth = async (mediaPath, host) => {
