@@ -89,8 +89,8 @@ export class GeminiAdapter extends BaseAIAdapter {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        ...this.authHeaders(),
         ...this.config.headers,
+        ...this.authHeaders(),
       },
       body: JSON.stringify({
         contents: payloadContents,
@@ -134,8 +134,8 @@ export class GeminiAdapter extends BaseAIAdapter {
       const base = this.config.baseUrl.replace(/\/$/, "");
       const res = await fetch(`${base}/v1beta/models`, {
         headers: {
-          ...this.authHeaders(),
           ...this.config.headers,
+          ...this.authHeaders(),
         },
       });
       return res.ok;
