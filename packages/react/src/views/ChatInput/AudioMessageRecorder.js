@@ -5,6 +5,7 @@ import {
   ActionButton,
   Tooltip,
   useTheme,
+  useToastBarDispatch,
 } from '@embeddedchat/ui-elements';
 import { useMediaRecorder } from '../../hooks/useMediaRecorder';
 import useMessageStore from '../../store/messageStore';
@@ -16,6 +17,8 @@ const AudioMessageRecorder = (props) => {
   const videoRef = useRef(null);
   const { theme } = useTheme();
   const styles = getCommonRecorderStyles(theme);
+  const dispatchToastMessage = useToastBarDispatch();
+  const isStarting = useRef(false);
   const toogleRecordingMessage = useMessageStore(
     (state) => state.toogleRecordingMessage
   );
@@ -53,11 +56,12 @@ const AudioMessageRecorder = (props) => {
     setRecordState('idle');
   };
 
-  const handleRecordButtonClick = () => {
-    if (disabled) return;
-    setRecordState('recording');
+  const handleRecordButtonClick = async () => {
+    if (disabled || isStarting.current) return;
+    isStarting.current = true;
     try {
-      start();
+      await start();
+      setRecordState('recording');
       toogleRecordingMessage();
       const startTime = new Date();
       setRecordingInterval(
@@ -75,8 +79,14 @@ const AudioMessageRecorder = (props) => {
         }, 1000)
       );
     } catch (error) {
-      console.log(error);
-      setRecordState('idle');
+      console.error('Error starting audio recording:', error);
+      dispatchToastMessage({
+        type: 'error',
+        message:
+          'Unable to record audio. Check your microphone and browser permissions.',
+      });
+    } finally {
+      isStarting.current = false;
     }
   };
 
