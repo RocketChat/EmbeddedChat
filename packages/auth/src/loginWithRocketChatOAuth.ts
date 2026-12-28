@@ -2,7 +2,7 @@ import { Api } from "./Api";
 import { getRCAppInfo } from "./utils/getRCAppInfo";
 import { getRCAuthorizeURL } from "./utils/getRCAuthorizeURL";
 
-const loginWithRocketChatOAuth = async (config: { api: Api }) => {
+const getRocketChatOAuthCredentials = async (config: { api: Api }) => {
   const appInfo = await getRCAppInfo(config.api.baseUrl);
   if (!appInfo) {
     throw new Error("EmbeddedChatApp not found on server");
@@ -42,34 +42,42 @@ const loginWithRocketChatOAuth = async (config: { api: Api }) => {
 width=800,height=600,left=-1000,top=-1000,rel=opener`;
   const popup = window.open(authorizeUrl, "Login", params);
 
-  return new Promise<any>((resolve) => {
-    if (popup) {
-      const onMessage = async (e: MessageEvent) => {
-        if (e.origin !== new URL(config.api.baseUrl).origin) {
-          return;
-        }
-        if (e.data.type === "rc-oauth-callback") {
-          const { accessToken, expiresIn, serviceName } = e.data.credentials;
-          const response = await config.api.post("/api/v1/login", {
-            accessToken,
-            expiresIn,
-            serviceName,
-          });
-          popup.close();
-          resolve(response.data);
-        }
-      };
-      window.addEventListener("message", onMessage);
-      const checkInterval = setInterval(() => {
-        if (popup.closed) {
-          clearInterval(checkInterval);
-          window.removeEventListener("message", onMessage);
-        }
-      }, 1000);
-    } else {
-      throw new Error("Popup blocked");
+  return new Promise<any>((resolve, reject) => {
+    if (!popup) {
+      reject(new Error("Popup blocked"));
+      return;
     }
+
+    let settled = false;
+    const cleanup = () => {
+      clearInterval(checkInterval);
+      window.removeEventListener("message", onMessage);
+    };
+
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== new URL(config.api.baseUrl).origin) {
+        return;
+      }
+      if (e.data?.type === "rc-oauth-callback" && e.data.credentials) {
+        const { accessToken, expiresIn, serviceName } = e.data.credentials;
+        settled = true;
+        cleanup();
+        popup.close();
+        resolve({ accessToken, expiresIn, serviceName });
+      }
+    };
+
+    window.addEventListener("message", onMessage);
+    const checkInterval = setInterval(() => {
+      if (popup.closed) {
+        cleanup();
+        if (!settled) {
+          settled = true;
+          reject(new Error("OAuth popup closed by user"));
+        }
+      }
+    }, 1000);
   });
 };
 
-export default loginWithRocketChatOAuth;
+export default getRocketChatOAuthCredentials;

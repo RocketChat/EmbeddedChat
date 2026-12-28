@@ -7,8 +7,6 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
-// mutliple typing status can come at the same time they should be processed in order.
-let typingHandlerLock = 0;
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -21,6 +19,7 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _connectionGeneration = 0;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
 
@@ -65,6 +64,8 @@ export default class EmbeddedChatApi {
     this._authListener = (user: any) => {
       if (user) {
         this._applyCredentials(user);
+      } else {
+        this.sdk.rest.setCredentials(undefined);
       }
     };
     this.auth.onAuthChange(this._authListener);
@@ -192,6 +193,7 @@ export default class EmbeddedChatApi {
         return { error: authErrorRes?.error };
       }
       console.error(error instanceof Error ? error.message : error);
+      throw error;
     }
   }
 
@@ -222,6 +224,7 @@ export default class EmbeddedChatApi {
         "Auto-login failed:",
         error instanceof Error ? error.message : error
       );
+      throw error;
     }
   }
 
@@ -238,15 +241,20 @@ export default class EmbeddedChatApi {
    * All subscriptions are implemented here.
    * TODO: Add logic to call thread message event listeners. To be done after thread implementation
    */
-  async connect() {
-    // Guard against concurrent connect() calls (e.g. React StrictMode double-invoke)
+  connect(isChannelPrivate?: boolean): Promise<void> {
     if (this._connectPromise) {
       return this._connectPromise;
     }
-    this._connectPromise = this._doConnect().finally(() => {
-      this._connectPromise = null;
-    });
-    return this._connectPromise;
+    const generation = ++this._connectionGeneration;
+    const promise = this._doConnect(generation, isChannelPrivate).finally(
+      () => {
+        if (this._connectPromise === promise) {
+          this._connectPromise = null;
+        }
+      }
+    );
+    this._connectPromise = promise;
+    return promise;
   }
 
   private _normalizeMessage(data: any) {
@@ -261,15 +269,55 @@ export default class EmbeddedChatApi {
     return message;
   }
 
-  private async _doConnect() {
+  async joinRoom(isChannelPrivate = false) {
+    if (isChannelPrivate) {
+      return;
+    }
     try {
-      this.close(); // before connection, all previous subscriptions should be cancelled
+      await this._restRequest("/v1/channels.join", "POST", {
+        roomId: this.rid,
+      });
+    } catch (err) {
+      console.debug("[EmbeddedChat] joinRoom skipped:", err);
+    }
+  }
+
+  private async _doConnect(generation: number, isChannelPrivate?: boolean) {
+    const isStale = () => generation !== this._connectionGeneration;
+    try {
+      this._activeSubscriptions.forEach((sub) => sub.stop());
+      this._activeSubscriptions = [];
+      this.sdk.connection.close();
       await this.sdk.connection.connect();
+      if (isStale()) {
+        return;
+      }
 
       const currentUser = (await this.auth.getCurrentUser()) as any;
+      if (isStale()) {
+        return;
+      }
       const token = currentUser?.authToken || currentUser?.data?.authToken;
       if (token) {
+        this._applyCredentials(currentUser);
         await this.sdk.account.loginWithToken(token);
+        if (isStale()) {
+          return;
+        }
+        if (isChannelPrivate !== undefined) {
+          await this.joinRoom(isChannelPrivate);
+        } else {
+          const info = await this.channelInfo();
+          if (isStale()) {
+            return;
+          }
+          if (info?.success && info.room?.t === "c") {
+            await this.joinRoom(false);
+          }
+        }
+        if (isStale()) {
+          return;
+        }
       }
 
       // Subscribe to room messages
@@ -347,7 +395,9 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      this.close();
+      if (!isStale()) {
+        this.close();
+      }
     }
   }
 
@@ -435,13 +485,6 @@ export default class EmbeddedChatApi {
     typingUser: string;
     isTyping: boolean;
   }) {
-    // don't wait for more than 2 seconds. Though in practical, the waiting time is insignificant.
-    setTimeout(() => {
-      typingHandlerLock = 0;
-    }, 2000);
-    // eslint-disable-next-line no-empty
-    while (typingHandlerLock) {}
-    typingHandlerLock = 1;
     // move user to front if typing else remove it.
     const idx = this.typingUsers.indexOf(typingUser);
     if (idx !== -1) {
@@ -450,7 +493,6 @@ export default class EmbeddedChatApi {
     if (isTyping) {
       this.typingUsers.unshift(typingUser);
     }
-    typingHandlerLock = 0;
     const newTypingStatus = cloneArray(this.typingUsers);
     this.onTypingStatusCallbacks.forEach((callback) =>
       callback(newTypingStatus)
@@ -539,40 +581,30 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    this._connectionGeneration += 1;
+    this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
     this.sdk.connection.close();
   }
 
-  /**
-   * @param {boolean} anonymousMode
-   * @param {Object} options This object should include query or fields.
-   * query - json object which accepts MongoDB query operators.
-   * fields - json object with properties that have either 1 or 0 to include them or exclude them
-   * @returns messages
-   */
   async getMessages(
     anonymousMode = false,
     options: {
-      query?: object | undefined;
-      field?: object | undefined;
-    } = {
-      query: undefined,
-      field: undefined,
-    },
+      oldest?: string;
+      latest?: string;
+      count?: number;
+    } = {},
     isChannelPrivate = false
   ) {
     const roomType = isChannelPrivate ? "groups" : "channels";
     const endp = anonymousMode ? "anonymousread" : "messages";
-    const query = options?.query
-      ? `&query=${JSON.stringify(options.query)}`
-      : "";
-    const field = options?.field
-      ? `&field=${JSON.stringify(options.field)}`
-      : "";
+    const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";
+    const latest = options?.latest ? `&latest=${options.latest}` : "";
+    const count = options?.count != null ? `&count=${options.count}` : "";
     try {
       return await this._restRequest(
-        `/v1/${roomType}.${endp}?roomId=${this.rid}${query}${field}`
+        `/v1/${roomType}.${endp}?roomId=${this.rid}${oldest}${latest}${count}`
       );
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : err);
@@ -583,28 +615,22 @@ export default class EmbeddedChatApi {
   async getOlderMessages(
     anonymousMode = false,
     options: {
-      query?: object | undefined;
-      field?: object | undefined;
+      oldest?: string;
+      latest?: string;
+      count?: number;
       offset?: number;
-    } = {
-      query: undefined,
-      field: undefined,
-      offset: 50,
-    },
+    } = {},
     isChannelPrivate = false
   ) {
     const roomType = isChannelPrivate ? "groups" : "channels";
     const endp = anonymousMode ? "anonymousread" : "messages";
-    const query = options?.query
-      ? `&query=${JSON.stringify(options.query)}`
-      : "";
-    const field = options?.field
-      ? `&field=${JSON.stringify(options.field)}`
-      : "";
-    const offset = options?.offset ? options.offset : 0;
+    const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";
+    const latest = options?.latest ? `&latest=${options.latest}` : "";
+    const count = options?.count != null ? `&count=${options.count}` : "";
+    const offset = options?.offset ? `&offset=${options.offset}` : "&offset=0";
     try {
       return await this._restRequest(
-        `/v1/${roomType}.${endp}?roomId=${this.rid}${query}${field}&offset=${offset}`
+        `/v1/${roomType}.${endp}?roomId=${this.rid}${oldest}${latest}${count}${offset}`
       );
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : String(err));

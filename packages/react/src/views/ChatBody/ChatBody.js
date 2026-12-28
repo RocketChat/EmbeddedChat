@@ -22,6 +22,7 @@ import {
   useUserStore,
   useChannelStore,
   useLoginStore,
+  useAiStore,
 } from '../../store';
 import MessageList from '../MessageList';
 import TotpModal from '../TotpModal/TwoFactorTotpModal';
@@ -55,6 +56,9 @@ const ChatBody = ({
   const { RCInstance, ECOptions } = useContext(RCContext);
   const showAnnouncement = ECOptions?.showAnnouncement;
   const messages = useMessageStore((state) => state.messages);
+  const channelCatchUps = useAiStore((state) => state.channelCatchUps);
+  const threadCatchUps = useAiStore((state) => state.threadCatchUps);
+  const dismissCatchUp = useAiStore((state) => state.dismissCatchUp);
   const offset = useMessageStore((state) => state.messagesOffset);
   const setMessagesOffset = useMessageStore((state) => state.setMessagesOffset);
   const threadMessages = useMessageStore((state) => state.threadMessages);
@@ -85,6 +89,11 @@ const ChatBody = ({
   const isUserAuthenticated = useUserStore(
     (state) => state.isUserAuthenticated
   );
+
+  const isUserAuthenticatedRef = useRef(isUserAuthenticated);
+  useEffect(() => {
+    isUserAuthenticatedRef.current = isUserAuthenticated;
+  }, [isUserAuthenticated]);
 
   const username = useUserStore((state) => state.username);
 
@@ -217,23 +226,15 @@ const ChatBody = ({
       if (
         messageListRef.current.scrollTop === 0 &&
         !loadingOlderMessages &&
-        hasMoreMessages
+        hasMoreMessages &&
+        (isUserAuthenticatedRef.current || anonymousMode)
       ) {
         setLoadingOlderMessages(true);
 
         try {
           const olderMessages = await RCInstance.getOlderMessages(
             anonymousMode,
-            ECOptions?.enableThreads
-              ? {
-                  query: {
-                    tmid: {
-                      $exists: false,
-                    },
-                  },
-                  offset,
-                }
-              : undefined,
+            { offset },
             anonymousMode ? false : isChannelPrivate
           );
           const messageList = messageListRef.current;
@@ -280,7 +281,6 @@ const ChatBody = ({
     hasMoreMessages,
     RCInstance,
     isChannelPrivate,
-    ECOptions?.enableThreads,
     loadingOlderMessages,
     setScrollPosition,
     setIsUserScrolledUp,
@@ -311,7 +311,7 @@ const ChatBody = ({
     if (messageListRef.current) {
       messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, channelCatchUps, threadCatchUps]);
 
   useEffect(() => {
     checkOverflow();
@@ -414,6 +414,12 @@ const ChatBody = ({
           <ThreadMessageList
             threadMainMessage={threadMainMessage}
             threadMessages={threadMessages}
+            catchUps={threadCatchUps.filter(
+              (catchUp) => catchUp.threadId === threadMainMessage?._id
+            )}
+            onDismissCatchUp={(id) =>
+              dismissCatchUp(id, threadMainMessage?._id)
+            }
           />
         ) : (
           <MessageList
@@ -422,6 +428,8 @@ const ChatBody = ({
             isUserAuthenticated={isUserAuthenticated}
             hasMoreMessages={hasMoreMessages}
             firstUnreadMessageId={firstUnreadMessageId}
+            catchUps={channelCatchUps}
+            onDismissCatchUp={dismissCatchUp}
           />
         )}
 

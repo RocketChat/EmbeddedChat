@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useMemo, useId } from 'react';
 import { css } from '@emotion/react';
 import {
   Box,
@@ -8,6 +8,11 @@ import {
   useComponentOverrides,
   useTheme,
 } from '@embeddedchat/ui-elements';
+import {
+  GeneratedUiSurface,
+  getGeneratedUiIcon,
+  withGeneratedUiItems,
+} from '@embeddedchat/ui-kit';
 import { EmojiPicker } from '../EmojiPicker/index';
 import { useMessageStore } from '../../store';
 import { formatter } from '../../lib/textFormat';
@@ -16,6 +21,10 @@ import VideoMessageRecorder from './VideoMessageRecoder';
 import { getChatInputFormattingToolbarStyles } from './ChatInput.styles';
 import formatSelection from '../../lib/formatSelection';
 import InsertLinkToolBox from './InsertLinkToolBox';
+import useIsMobileViewport, {
+  MOBILE_BREAKPOINT,
+} from '../../hooks/useIsMobileViewport';
+import { useRCContext } from '../../context/RCInstance';
 
 const ChatInputFormattingToolbar = ({
   messageRef,
@@ -33,6 +42,16 @@ const ChatInputFormattingToolbar = ({
   );
   const theme = useTheme();
   const styles = getChatInputFormattingToolbarStyles(theme);
+  const { ECOptions } = useRCContext();
+  const generatedUiConfigurations = useMemo(
+    () =>
+      (ECOptions?.generatedUi || []).filter(({ placements }) =>
+        placements.includes('composer')
+      ),
+    [ECOptions?.generatedUi]
+  );
+  const generatedUiAnchor = useRef(null);
+  const generatedUiDialogId = useId();
   const surfaceItems =
     configOverrides.optionConfig?.surfaceItems || optionConfig.surfaceItems;
   const formatters =
@@ -45,11 +64,32 @@ const ChatInputFormattingToolbar = ({
   const isRecordingMessage = useMessageStore(
     (state) => state.isRecordingMessage
   );
+  const isMobileViewport = useIsMobileViewport();
 
   const [isEmojiOpen, setEmojiOpen] = useState(false);
   const [isInsertLinkOpen, setInsertLinkOpen] = useState(false);
+  const [linkSelection, setLinkSelection] = useState({
+    start: 0,
+    end: 0,
+    text: '',
+  });
   const [isPopoverOpen, setPopoverOpen] = useState(false);
+  const [openGeneratedUiId, setOpenGeneratedUiId] = useState(null);
   const popoverRef = useRef(null);
+
+  const visibleSurfaceItems = withGeneratedUiItems(
+    surfaceItems,
+    popOverItems,
+    generatedUiConfigurations
+  );
+  const visibleSmallScreenSurfaceItems = withGeneratedUiItems(
+    smallScreenSurfaceItems,
+    popOverItems,
+    generatedUiConfigurations
+  );
+  const openGeneratedUiConfiguration = generatedUiConfigurations.find(
+    (configuration) => configuration.id === openGeneratedUiId
+  );
 
   const handleClickToOpenFiles = () => {
     inputRef.current.click();
@@ -57,6 +97,14 @@ const ChatInputFormattingToolbar = ({
   const handleFormatterClick = (item) => {
     formatSelection(messageRef, item.pattern);
     setPopoverOpen(false);
+  };
+  const openEmojiPicker = () => {
+    if (isMobileViewport) {
+      messageRef.current?.blur?.();
+    }
+
+    setPopoverOpen(false);
+    setEmojiOpen(true);
   };
   const handleEmojiClick = (emojiEvent) => {
     const [emoji] = emojiEvent.names;
@@ -67,17 +115,27 @@ const ChatInputFormattingToolbar = ({
     triggerButton?.(null, message);
   };
 
+  const openInsertLink = () => {
+    const input = messageRef.current;
+    if (!input) return;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    setLinkSelection({ start, end, text: input.value.slice(start, end) });
+    setInsertLinkOpen(true);
+  };
+
   const handleAddLink = (linkText, linkUrl) => {
     if (!linkText || !linkUrl) {
       setInsertLinkOpen(false);
       return;
     }
 
-    const start = messageRef.current.selectionStart;
-    const end = messageRef.current.selectionEnd;
     const msg = messageRef.current.value;
     const hyperlink = `[${linkText}](${linkUrl})`;
-    const message = msg.slice(0, start) + hyperlink + msg.slice(end);
+    const message =
+      msg.slice(0, linkSelection.start) +
+      hyperlink +
+      msg.slice(linkSelection.end);
 
     triggerButton?.(null, message);
     setInsertLinkOpen(false);
@@ -92,7 +150,7 @@ const ChatInputFormattingToolbar = ({
           disabled={isRecordingMessage}
           onClick={() => {
             if (isRecordingMessage) return;
-            setEmojiOpen(true);
+            openEmojiPicker();
           }}
         >
           <Icon name="emoji" size="1rem" />
@@ -106,7 +164,7 @@ const ChatInputFormattingToolbar = ({
             disabled={isRecordingMessage}
             onClick={() => {
               if (isRecordingMessage) return;
-              setEmojiOpen(true);
+              openEmojiPicker();
             }}
           >
             <Icon name="emoji" size="1.25rem" />
@@ -169,9 +227,10 @@ const ChatInputFormattingToolbar = ({
           key="link"
           css={styles.popOverItemStyles}
           disabled={isRecordingMessage}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (isRecordingMessage) return;
-            setInsertLinkOpen(true);
+            openInsertLink();
           }}
         >
           <Icon name="link" size="1rem" />
@@ -183,9 +242,10 @@ const ChatInputFormattingToolbar = ({
             square
             ghost
             disabled={isRecordingMessage}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               if (isRecordingMessage) return;
-              setInsertLinkOpen(true);
+              openInsertLink();
             }}
           >
             <Icon name="link" size="1.25rem" />
@@ -238,10 +298,44 @@ const ChatInputFormattingToolbar = ({
           </Tooltip>
         )
       ),
+    ...Object.fromEntries(
+      generatedUiConfigurations.map((configuration) => {
+        const itemId = `generated-ui-${configuration.id}`;
+        const title = configuration.title || 'Generated UI';
+        return [
+          itemId,
+          <Tooltip text={title} position="top" key={itemId}>
+            <ActionButton
+              square
+              ghost
+              onClick={() =>
+                setOpenGeneratedUiId((openId) =>
+                  openId === configuration.id ? null : configuration.id
+                )
+              }
+              aria-label={`Open ${title}`}
+              aria-haspopup="dialog"
+              aria-expanded={openGeneratedUiId === configuration.id}
+              aria-controls={
+                openGeneratedUiId === configuration.id
+                  ? generatedUiDialogId
+                  : undefined
+              }
+            >
+              <Icon
+                name={getGeneratedUiIcon(configuration.componentType)}
+                size="1.25rem"
+              />
+            </ActionButton>
+          </Tooltip>,
+        ];
+      })
+    ),
   };
 
   return (
     <Box
+      ref={generatedUiAnchor}
       css={styles.chatFormat}
       className={`ec-chat-input-formatting-toolbar ${classNames}`}
       style={styleOverrides}
@@ -249,12 +343,12 @@ const ChatInputFormattingToolbar = ({
       <Box
         css={css`
           display: flex;
-          @media (max-width: 499px) {
+          @media (max-width: ${MOBILE_BREAKPOINT}px) {
             display: none;
           }
         `}
       >
-        {surfaceItems.map((key) => chatToolMap[key])}
+        {visibleSurfaceItems.map((key) => chatToolMap[key])}
       </Box>
       {isPopoverOpen && (
         <Box ref={popoverRef} css={styles.popOverStyles}>
@@ -286,12 +380,12 @@ const ChatInputFormattingToolbar = ({
 
       <Box
         css={css`
-          @media (min-width: 500px) {
+          @media (min-width: ${MOBILE_BREAKPOINT + 1}px) {
             display: none;
           }
         `}
       >
-        {smallScreenSurfaceItems.map((name) => {
+        {visibleSmallScreenSurfaceItems.map((name) => {
           const itemInFormatter = formatter.find((item) => item.name === name);
           if (itemInFormatter) {
             return (
@@ -341,10 +435,10 @@ const ChatInputFormattingToolbar = ({
         <EmojiPicker
           key="emoji-picker"
           handleEmojiClick={(emoji) => {
-            setEmojiOpen(false);
             handleEmojiClick(emoji);
           }}
           onClose={() => setEmojiOpen(false)}
+          useMobileBottomSheet={isMobileViewport}
           positionStyles={css`
             position: absolute;
             bottom: 7rem;
@@ -355,9 +449,21 @@ const ChatInputFormattingToolbar = ({
 
       {isInsertLinkOpen && (
         <InsertLinkToolBox
-          selectedText={window.getSelection().toString()}
+          selectedText={linkSelection.text}
           handleAddLink={handleAddLink}
           onClose={() => setInsertLinkOpen(false)}
+        />
+      )}
+      {openGeneratedUiConfiguration && (
+        <GeneratedUiSurface
+          open
+          anchorRef={generatedUiAnchor}
+          dialogId={generatedUiDialogId}
+          roomId={ECOptions?.roomId}
+          onClose={() => setOpenGeneratedUiId(null)}
+          configuration={openGeneratedUiConfiguration}
+          placement="composer"
+          onAction={ECOptions?.onGeneratedUiAction}
         />
       )}
     </Box>

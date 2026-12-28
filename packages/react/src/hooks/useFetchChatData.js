@@ -1,4 +1,4 @@
-import { useCallback, useContext, useRef, useMemo } from 'react';
+import { useCallback, useContext, useEffect, useRef, useMemo } from 'react';
 import RCContext from '../context/RCInstance';
 import {
   useUserStore,
@@ -10,13 +10,13 @@ import {
 } from '../store';
 
 const useFetchChatData = (showRoles) => {
-  const { RCInstance, ECOptions } = useContext(RCContext);
-  const setMemberRoles = useMemberStore((state) => state.setMemberRoles);
-  const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
+  const { RCInstance } = useContext(RCContext);
   const setMessages = useMessageStore((state) => state.setMessages);
   const setMessagesOffset = useMessageStore((state) => state.setMessagesOffset);
   const setAdmins = useMemberStore((state) => state.setAdmins);
+  const setMemberRoles = useMemberStore((state) => state.setMemberRoles);
   const permissionsRef = useRef(null);
+  const requestGenerationRef = useRef(0);
   const setStarredMessages = useStarredMessageStore(
     (state) => state.setStarredMessages
   );
@@ -26,6 +26,13 @@ const useFetchChatData = (showRoles) => {
   const isUserAuthenticated = useUserStore(
     (state) => state.isUserAuthenticated
   );
+
+  useEffect(() => {
+    requestGenerationRef.current += 1;
+    return () => {
+      requestGenerationRef.current += 1;
+    };
+  }, [RCInstance, isUserAuthenticated]);
   const setViewUserInfoPermissions = useUserStore(
     (state) => state.setViewUserInfoPermissions
   );
@@ -128,19 +135,33 @@ const useFetchChatData = (showRoles) => {
           return;
         }
 
+        requestGenerationRef.current += 1;
+        const requestId = requestGenerationRef.current;
+        const isStale = () => requestId !== requestGenerationRef.current;
+
+        const requestRoomId = RCInstance.rid;
+        let channelIsPrivate = false;
+        if (!anonymousMode) {
+          const { channelInfo, setChannelInfo, setIsChannelPrivate } =
+            useChannelStore.getState();
+          if (channelInfo?._id && channelInfo._id === requestRoomId) {
+            channelIsPrivate = channelInfo.t === 'p';
+          } else {
+            const res = await RCInstance.channelInfo();
+            if (isStale()) return;
+            if (!res?.success) return;
+            setChannelInfo(res.room);
+            channelIsPrivate = res.room.t === 'p';
+            setIsChannelPrivate(channelIsPrivate);
+          }
+        }
+
         const { messages, count } = await RCInstance.getMessages(
           anonymousMode,
-          ECOptions?.enableThreads
-            ? {
-                query: {
-                  tmid: {
-                    $exists: false,
-                  },
-                },
-              }
-            : undefined,
-          anonymousMode ? false : isChannelPrivate
+          undefined,
+          channelIsPrivate
         );
+        if (isStale()) return;
 
         if (messages) {
           setMessages(messages.filter((message) => message._hidden !== true));
@@ -152,8 +173,10 @@ const useFetchChatData = (showRoles) => {
         }
 
         if (showRoles) {
-          const { roles } = await RCInstance.getChannelRoles(isChannelPrivate);
+          const { roles } = await RCInstance.getChannelRoles(channelIsPrivate);
+          if (isStale()) return;
           const fetchedRoles = await RCInstance.getUserRoles();
+          if (isStale()) return;
           const fetchedAdmins = fetchedRoles?.result;
 
           const adminUsernames = fetchedAdmins?.map((user) => user.username);
@@ -176,8 +199,6 @@ const useFetchChatData = (showRoles) => {
     [
       isUserAuthenticated,
       RCInstance,
-      ECOptions?.enableThreads,
-      isChannelPrivate,
       showRoles,
       setMessages,
       setAdmins,

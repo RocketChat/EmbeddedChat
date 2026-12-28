@@ -8,6 +8,7 @@ export const getAllowedOrigins = async (read) => {
     }
     const origins = allowedOrigins
         .split(",")
-        .filter((domain) => !!domain.trim());
+        .map((domain) => domain.trim())
+        .filter((domain) => !!domain);
     return origins;
 };

@@ -1,0 +1,14 @@
+name: Pull Request Closed
+on:
+  pull_request:
+    types: [closed]
+
+# Fork PRs cannot write to gh-deploy. Signal the default-branch cleanup
+# workflow without checking out PR code or passing it any artifacts.
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Pull request ${{ github.event.number }} closed"

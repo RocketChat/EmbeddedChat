@@ -9,6 +9,7 @@ import React, {
 import PropTypes from 'prop-types';
 import { css } from '@emotion/react';
 import { EmbeddedChatApi } from '@embeddedchat/api';
+import { parseGeneratedUiConfigurations } from '@embeddedchat/ui-kit';
 import {
   Box,
   ToastBarProvider,
@@ -18,19 +19,27 @@ import {
 import { ChatLayout } from './ChatLayout';
 import { ChatHeader } from './ChatHeader';
 import { RCInstanceProvider } from '../context/RCInstance';
-import { useUserStore, useLoginStore, useMessageStore } from '../store';
+import {
+  useUserStore,
+  useLoginStore,
+  useMessageStore,
+  useChannelStore,
+} from '../store';
 import DefaultTheme from '../theme/DefaultTheme';
+import MatrixTheme from '../theme/MatrixTheme';
 import { getTokenStorage } from '../lib/auth';
 import { styles } from './EmbeddedChat.styles';
 import GlobalStyles from './GlobalStyles';
 import { overrideECProps } from '../lib/overrideECProps';
 
 const EmbeddedChat = (props) => {
-  const [config, setConfig] = useState(() => props);
+  const [remoteOverrides, setRemoteOverrides] = useState({});
 
-  useEffect(() => {
-    setConfig(props);
-  }, [props]);
+  const config = useMemo(
+    () => ({ ...props, ...remoteOverrides }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props, remoteOverrides]
+  );
 
   const {
     isClosable = false,
@@ -52,19 +61,42 @@ const EmbeddedChat = (props) => {
     className = '',
     style = {},
     hideHeader = false,
-    auth = {
-      flow: 'PASSWORD',
-    },
+    auth: authProp = null,
     secure = false,
     dark = false,
     remoteOpt = false,
+    layoutMode = 'bubble',
+    tokenStorageKey = null,
+    generatedUi = null,
+    onGeneratedUiAction = null,
   } = config;
+
+  const auth = useMemo(
+    () => authProp ?? { flow: 'PASSWORD' },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [authProp?.flow, authProp?.credentials]
+  );
+
+  const aiAdapter = props.aiAdapter ?? null;
 
   const hasMounted = useRef(false);
   const { classNames, styleOverrides } = useComponentOverrides('EmbeddedChat');
   const [fullScreen, setFullScreen] = useState(false);
   const [isSynced, setIsSynced] = useState(!remoteOpt);
-  const { getToken, saveToken, deleteToken } = getTokenStorage(secure);
+  const storageKey = useMemo(() => {
+    if (tokenStorageKey) return tokenStorageKey;
+    try {
+      const url = new URL(host?.includes('://') ? host : `http://${host}`);
+      return url.host ? `ec_token_${url.host}` : 'ec_token';
+    } catch {
+      return 'ec_token';
+    }
+  }, [tokenStorageKey, host]);
+
+  const { getToken, saveToken, deleteToken } = useMemo(
+    () => getTokenStorage(secure, storageKey),
+    [secure, storageKey]
+  );
   const {
     setIsUserAuthenticated,
     setUsername: setAuthenticatedUsername,
@@ -164,10 +196,17 @@ const EmbeddedChat = (props) => {
   }, [RCInstance, auth, setIsLoginIn]);
 
   useEffect(() => {
+    let subscribed = true;
     const handleAuthChange = (user) => {
       if (user) {
-        RCInstance.connect()
+        const { channelInfo } = useChannelStore.getState();
+        const roomIsPrivate =
+          channelInfo?._id === RCInstance.rid
+            ? channelInfo?.t === 'p'
+            : undefined;
+        RCInstance.connect(roomIsPrivate)
           .then(() => {
+            if (!subscribed || RCInstance.auth.currentUser !== user) return;
             console.log(`Connected to RocketChat ${RCInstance.host}`);
             const me = user.me || user.data?.me;
             if (me) {
@@ -189,6 +228,7 @@ const EmbeddedChat = (props) => {
     RCInstance.auth.onAuthChange(handleAuthChange);
 
     return () => {
+      subscribed = false;
       RCInstance.auth.removeAuthListener(handleAuthChange);
     };
   }, [
@@ -208,7 +248,7 @@ const EmbeddedChat = (props) => {
 
         if (appInfo) {
           const remoteConfig = appInfo.propConfig;
-          setConfig((prevConfig) => overrideECProps(prevConfig, remoteConfig));
+          setRemoteOverrides((prev) => overrideECProps(prev, remoteConfig));
         }
       } catch (error) {
         console.error('Error fetching remote config:', error?.message || error);
@@ -219,7 +259,21 @@ const EmbeddedChat = (props) => {
     if (remoteOpt) {
       getConfig();
     }
-  }, [RCInstance, remoteOpt, setConfig, setIsSynced]);
+  }, [RCInstance, remoteOpt, setIsSynced]);
+
+  const memoizedAiAdapter = useMemo(() => aiAdapter, [aiAdapter]);
+  const generatedUiResult = useMemo(
+    () => parseGeneratedUiConfigurations(generatedUi),
+    [generatedUi]
+  );
+  useEffect(() => {
+    if (generatedUiResult.errors.length) {
+      console.error(
+        '[EmbeddedChat] Invalid generated UI:',
+        generatedUiResult.errors.join(' ')
+      );
+    }
+  }, [generatedUiResult]);
 
   const ECOptions = useMemo(
     () => ({
@@ -237,6 +291,10 @@ const EmbeddedChat = (props) => {
       showUsername,
       hideHeader,
       anonymousMode,
+      layoutMode,
+      aiAdapter: memoizedAiAdapter,
+      generatedUi: generatedUiResult.configurations,
+      onGeneratedUiAction,
     }),
     [
       enableThreads,
@@ -253,6 +311,10 @@ const EmbeddedChat = (props) => {
       showUsername,
       hideHeader,
       anonymousMode,
+      layoutMode,
+      memoizedAiAdapter,
+      generatedUiResult,
+      onGeneratedUiAction,
     ]
   );
 
@@ -261,14 +323,21 @@ const EmbeddedChat = (props) => {
     [RCInstance, ECOptions]
   );
 
+  const resolvedTheme = useMemo(() => {
+    if (theme === 'matrix') {
+      return MatrixTheme;
+    }
+    return theme || DefaultTheme;
+  }, [theme]);
+
   if (!isSynced) return null;
 
   return (
-    <ThemeProvider theme={theme || DefaultTheme} mode={dark ? 'dark' : 'light'}>
+    <ThemeProvider theme={resolvedTheme} mode={dark ? 'dark' : 'light'}>
       <RCInstanceProvider value={RCContextValue}>
         <Box
           css={[
-            styles.embeddedchat(theme || DefaultTheme, dark),
+            styles.embeddedchat(resolvedTheme, dark),
             css`
               width: ${width};
               height: ${height};
@@ -327,6 +396,19 @@ EmbeddedChat.propTypes = {
   style: PropTypes.object,
   hideHeader: PropTypes.bool,
   dark: PropTypes.bool,
+  tokenStorageKey: PropTypes.string,
+  aiAdapter: PropTypes.shape({
+    name: PropTypes.string,
+    sendPrompt: PropTypes.func.isRequired,
+    getSuggestions: PropTypes.func,
+    summarize: PropTypes.func,
+    isAvailable: PropTypes.func.isRequired,
+  }),
+  generatedUi: PropTypes.oneOfType([
+    PropTypes.object,
+    PropTypes.arrayOf(PropTypes.object),
+  ]),
+  onGeneratedUiAction: PropTypes.func,
 };
 
 export default memo(EmbeddedChat);

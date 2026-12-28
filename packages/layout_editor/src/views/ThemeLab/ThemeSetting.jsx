@@ -3,6 +3,8 @@ import { Box, StaticSelect, useTheme } from '@embeddedchat/ui-elements';
 import { getPaletteSettings } from './ThemeLab.styles';
 import ColorManager from './ColorManager';
 import FontManager from './FontManager';
+import AIThemePanel from './AIThemePanel';
+import AICodePanel from './AICodePanel';
 
 const ThemeSetting = () => {
   const themeObject = useTheme();
@@ -54,6 +56,8 @@ const ThemeSetting = () => {
         <h3>Typography</h3>
         <FontManager />
       </Box>
+      <AIThemePanel />
+      <AICodePanel />
     </Box>
   );
 };
