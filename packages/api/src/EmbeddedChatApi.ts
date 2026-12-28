@@ -234,6 +234,11 @@ export default class EmbeddedChatApi {
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : err);
       return err;
+    } finally {
+      // The UI treats the user as signed out either way, so drop the
+      // realtime session too. Otherwise its subscriptions keep receiving
+      // events for the previous user (#1158).
+      await this.close();
     }
   }
 
