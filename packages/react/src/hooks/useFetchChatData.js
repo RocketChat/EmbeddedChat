@@ -17,6 +17,7 @@ const useFetchChatData = (showRoles) => {
   const setMemberRoles = useMemberStore((state) => state.setMemberRoles);
   const permissionsRef = useRef(null);
   const requestGenerationRef = useRef(0);
+  const permissionsRequestGenerationRef = useRef(0);
   const setStarredMessages = useStarredMessageStore(
     (state) => state.setStarredMessages
   );
@@ -29,8 +30,11 @@ const useFetchChatData = (showRoles) => {
 
   useEffect(() => {
     requestGenerationRef.current += 1;
+    permissionsRequestGenerationRef.current += 1;
+    permissionsRef.current = null;
     return () => {
       requestGenerationRef.current += 1;
+      permissionsRequestGenerationRef.current += 1;
     };
   }, [RCInstance, isUserAuthenticated]);
   const setViewUserInfoPermissions = useUserStore(
@@ -103,8 +107,17 @@ const useFetchChatData = (showRoles) => {
     []
   );
   const fetchAndSetPermissions = useCallback(async () => {
+    if (!isUserAuthenticated) {
+      return null;
+    }
+
+    permissionsRequestGenerationRef.current += 1;
+    const requestId = permissionsRequestGenerationRef.current;
+    const isStale = () => requestId !== permissionsRequestGenerationRef.current;
+
     try {
       const permissions = await RCInstance.permissionInfo();
+      if (isStale()) return null;
 
       if (
         !permissionsRef.current ||
@@ -123,10 +136,11 @@ const useFetchChatData = (showRoles) => {
 
       return permissionsRef.current.map;
     } catch (error) {
+      if (isStale()) return null;
       console.error('Error fetching permissions:', error);
       return null;
     }
-  }, [RCInstance, applyPermissions, createPermissionsMap]);
+  }, [RCInstance, isUserAuthenticated, applyPermissions, createPermissionsMap]);
 
   const getMessagesAndRoles = useCallback(
     async (anonymousMode) => {
