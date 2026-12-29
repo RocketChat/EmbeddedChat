@@ -7,6 +7,10 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
+// Rocket.Chat's web client expires received user-activity after 15s. Without this,
+// a typing entry stays in typingUsers forever when the stop frame never arrives.
+const TYPING_EXPIRY_MS = 15000;
+
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -17,6 +21,7 @@ export default class EmbeddedChatApi {
   onActionTriggeredCallbacks: ((data: any) => void)[];
   onUiInteractionCallbacks: ((data: any) => void)[];
   typingUsers: string[];
+  typingExpiryTimers: Record<string, ReturnType<typeof setTimeout>>;
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
   private _connectionGeneration = 0;
@@ -38,6 +43,7 @@ export default class EmbeddedChatApi {
     this.onMessageDeleteCallbacks = [];
     this.onTypingStatusCallbacks = [];
     this.typingUsers = [];
+    this.typingExpiryTimers = {};
     this.onActionTriggeredCallbacks = [];
     this.onUiInteractionCallbacks = [];
     this.auth = new RocketChatAuth({
@@ -340,9 +346,15 @@ export default class EmbeddedChatApi {
         (...args: any[]) => {
           const typingUser = args[0];
           const activities = args[1];
+          // Thread activity is sent on the room key with extras.tmid.
+          const extras = args[2];
           if (Array.isArray(activities)) {
             const isTyping = activities.includes("user-typing");
-            this.handleTypingEvent({ typingUser, isTyping });
+            this.handleTypingEvent({
+              typingUser,
+              isTyping,
+              threadId: extras?.tmid,
+            });
           } else {
             // Legacy "typing" event: args[1] is a boolean
             this.handleTypingEvent({ typingUser, isTyping: !!activities });
@@ -481,10 +493,17 @@ export default class EmbeddedChatApi {
   handleTypingEvent({
     typingUser,
     isTyping,
+    threadId,
   }: {
     typingUser: string;
     isTyping: boolean;
+    threadId?: string;
   }) {
+    // Typing inside a thread arrives on the room key. This room only renders
+    // room-level typing, so thread activity must not light up "X is typing...".
+    if (threadId) {
+      return;
+    }
     // move user to front if typing else remove it.
     const idx = this.typingUsers.indexOf(typingUser);
     if (idx !== -1) {
@@ -493,10 +512,34 @@ export default class EmbeddedChatApi {
     if (isTyping) {
       this.typingUsers.unshift(typingUser);
     }
+    this.scheduleTypingExpiry(typingUser, isTyping);
     const newTypingStatus = cloneArray(this.typingUsers);
     this.onTypingStatusCallbacks.forEach((callback) =>
       callback(newTypingStatus)
     );
+  }
+
+  scheduleTypingExpiry(typingUser: string, isTyping: boolean) {
+    const existing = this.typingExpiryTimers[typingUser];
+    if (existing) {
+      clearTimeout(existing);
+      delete this.typingExpiryTimers[typingUser];
+    }
+    if (!isTyping) {
+      return;
+    }
+    this.typingExpiryTimers[typingUser] = setTimeout(() => {
+      delete this.typingExpiryTimers[typingUser];
+      const idx = this.typingUsers.indexOf(typingUser);
+      if (idx === -1) {
+        return;
+      }
+      this.typingUsers.splice(idx, 1);
+      const newTypingStatus = cloneArray(this.typingUsers);
+      this.onTypingStatusCallbacks.forEach((callback) =>
+        callback(newTypingStatus)
+      );
+    }, TYPING_EXPIRY_MS);
   }
 
   async getRCAppInfo() {
@@ -581,6 +624,11 @@ export default class EmbeddedChatApi {
   }
 
   async close() {
+    Object.values(this.typingExpiryTimers).forEach((timer) =>
+      clearTimeout(timer)
+    );
+    this.typingExpiryTimers = {};
+    this.typingUsers = [];
     this._connectionGeneration += 1;
     this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
