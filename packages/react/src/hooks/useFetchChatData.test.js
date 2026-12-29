@@ -291,3 +291,292 @@ describe('useFetchChatData stale room response handling', () => {
     expect(useChannelStore.getState().isChannelPrivate).toBe(false);
   });
 });
+
+describe('useFetchChatData stale permission response handling', () => {
+  let root;
+  let latestHook;
+
+  const Harness = ({ showRoles = true }) => {
+    latestHook = useFetchChatData(showRoles);
+    return null;
+  };
+
+  const renderWith = (rcInstance, showRoles = true) =>
+    act(async () => {
+      root.render(
+        <RCContext.Provider value={{ RCInstance: rcInstance }}>
+          <Harness showRoles={showRoles} />
+        </RCContext.Provider>
+      );
+    });
+
+  const makePermissions = (roles) => ({
+    update: [{ _id: 'edit-message', roles }],
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    root = createRoot(document.createElement('div'));
+    useUserStore.setState({
+      isUserAuthenticated: true,
+      viewUserInfoPermissions: {},
+      userPinPermissions: {},
+    });
+    useMessageStore.setState({
+      editMessagePermissions: {},
+      deleteMessageRoles: {},
+      deleteOwnMessageRoles: {},
+      forceDeleteMessageRoles: {},
+    });
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+
+  test('ignores a delayed permissionInfo response from the previous RCInstance', async () => {
+    const permA = deferred();
+    const permB = makePermissions(['owner']);
+    const instanceA = createInstance('room-a', {
+      permissionInfo: jest.fn(() => permA.promise),
+    });
+    const instanceB = createInstance('room-b', {
+      permissionInfo: jest.fn(async () => permB),
+    });
+
+    await renderWith(instanceA);
+    let pendingA;
+    await act(async () => {
+      pendingA = latestHook.fetchAndSetPermissions();
+    });
+
+    await renderWith(instanceB);
+    let resultB;
+    await act(async () => {
+      resultB = await latestHook.fetchAndSetPermissions();
+    });
+
+    expect(resultB).toBe(latestHook.permissionsRef.current.map);
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+
+    let resultA;
+    await act(async () => {
+      permA.resolve(makePermissions(['user']));
+      resultA = await pendingA;
+    });
+
+    expect(resultA).toBeNull();
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+    expect(latestHook.permissionsRef.current.raw).toEqual(permB);
+    expect(latestHook.permissionsRef.current.map.get('edit-message')).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+  });
+
+  test('ignores a delayed permissionInfo response after logout', async () => {
+    const permA = deferred();
+    const instanceA = createInstance('room-a', {
+      permissionInfo: jest.fn(() => permA.promise),
+    });
+
+    await renderWith(instanceA);
+    let pendingA;
+    await act(async () => {
+      pendingA = latestHook.fetchAndSetPermissions();
+    });
+
+    await act(async () => {
+      useUserStore.setState({ isUserAuthenticated: false });
+    });
+
+    let resultA;
+    await act(async () => {
+      permA.resolve(makePermissions(['user']));
+      resultA = await pendingA;
+    });
+
+    expect(resultA).toBeNull();
+    expect(latestHook.permissionsRef.current).toBeNull();
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({});
+  });
+
+  test('ignores a delayed permissionInfo response after unmount', async () => {
+    const permA = deferred();
+    const instanceA = createInstance('room-a', {
+      permissionInfo: jest.fn(() => permA.promise),
+    });
+
+    await renderWith(instanceA);
+    let pendingA;
+    await act(async () => {
+      pendingA = latestHook.fetchAndSetPermissions();
+    });
+
+    await act(async () => root.unmount());
+    root = createRoot(document.createElement('div'));
+
+    let resultA;
+    await act(async () => {
+      permA.resolve(makePermissions(['user']));
+      resultA = await pendingA;
+    });
+
+    expect(resultA).toBeNull();
+    expect(latestHook.permissionsRef.current).toBeNull();
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({});
+  });
+
+  test('ignores an earlier overlapping permissionInfo response on the same instance', async () => {
+    const firstPerm = deferred();
+    const secondPerm = deferred();
+    const permissionInfo = jest
+      .fn()
+      .mockImplementationOnce(() => firstPerm.promise)
+      .mockImplementationOnce(() => secondPerm.promise);
+    const instanceA = createInstance('room-a', { permissionInfo });
+
+    await renderWith(instanceA);
+    let pendingFirst;
+    let pendingSecond;
+    await act(async () => {
+      pendingFirst = latestHook.fetchAndSetPermissions();
+      pendingSecond = latestHook.fetchAndSetPermissions();
+    });
+
+    await act(async () => {
+      secondPerm.resolve(makePermissions(['owner']));
+      await pendingSecond;
+    });
+
+    let firstResult;
+    await act(async () => {
+      firstPerm.resolve(makePermissions(['user']));
+      firstResult = await pendingFirst;
+    });
+
+    expect(firstResult).toBeNull();
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+    expect(latestHook.permissionsRef.current.map.get('edit-message')).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+  });
+
+  test('keeps unchanged permission responses cached without reapplying setters', async () => {
+    const perms = makePermissions(['owner']);
+    const instanceA = createInstance('room-a', {
+      permissionInfo: jest.fn(async () => perms),
+    });
+    const originalSetter = useMessageStore.getState().setEditMessagePermissions;
+    const setEditMessagePermissions = jest.fn();
+    useMessageStore.setState({ setEditMessagePermissions });
+
+    try {
+      await renderWith(instanceA);
+      let firstMap;
+      let secondMap;
+      await act(async () => {
+        firstMap = await latestHook.fetchAndSetPermissions();
+      });
+      await act(async () => {
+        secondMap = await latestHook.fetchAndSetPermissions();
+      });
+
+      expect(secondMap).toBe(firstMap);
+      expect(setEditMessagePermissions).toHaveBeenCalledTimes(1);
+      expect(setEditMessagePermissions).toHaveBeenCalledWith({
+        _id: 'edit-message',
+        roles: ['owner'],
+      });
+    } finally {
+      await act(async () => {
+        useMessageStore.setState({ setEditMessagePermissions: originalSetter });
+      });
+    }
+  });
+
+  test('does not cancel in-flight permissionInfo when getMessagesAndRoles runs', async () => {
+    const permA = deferred();
+    const instanceA = createInstance('room-a', {
+      permissionInfo: jest.fn(() => permA.promise),
+      channelInfo: jest.fn(async () => ({
+        success: true,
+        room: { _id: 'room-a', t: 'c' },
+      })),
+      getMessages: jest.fn(async () => ({
+        messages: [{ _id: 'msg-a', msg: 'hello' }],
+        count: 1,
+      })),
+    });
+
+    await renderWith(instanceA);
+    let pendingPerm;
+    await act(async () => {
+      pendingPerm = latestHook.fetchAndSetPermissions();
+      await latestHook.getMessagesAndRoles(false);
+    });
+
+    let resultPerm;
+    await act(async () => {
+      permA.resolve(makePermissions(['owner']));
+      resultPerm = await pendingPerm;
+    });
+
+    expect(resultPerm).not.toBeNull();
+    expect(useMessageStore.getState().editMessagePermissions).toEqual({
+      _id: 'edit-message',
+      roles: ['owner'],
+    });
+  });
+
+  test('ignores a stale permissionInfo rejection after workspace switch', async () => {
+    const permA = deferred();
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const instanceA = createInstance('room-a', {
+        permissionInfo: jest.fn(() => permA.promise),
+      });
+      const instanceB = createInstance('room-b', {
+        permissionInfo: jest.fn(async () => makePermissions(['owner'])),
+      });
+
+      await renderWith(instanceA);
+      let pendingA;
+      await act(async () => {
+        pendingA = latestHook.fetchAndSetPermissions();
+      });
+
+      await renderWith(instanceB);
+      await act(async () => {
+        await latestHook.fetchAndSetPermissions();
+      });
+
+      let resultA;
+      await act(async () => {
+        permA.reject(new Error('network error'));
+        resultA = await pendingA;
+      });
+
+      expect(resultA).toBeNull();
+      expect(errorSpy).not.toHaveBeenCalled();
+      expect(useMessageStore.getState().editMessagePermissions).toEqual({
+        _id: 'edit-message',
+        roles: ['owner'],
+      });
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});
