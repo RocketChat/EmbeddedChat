@@ -37,7 +37,7 @@ export const useUiKitState = (element, context) => {
         element.type === 'button' ? element.value : e.target.value;
       setLoading(true);
       try {
-        if (Array.isArray(value)) {
+        if (Array.isArray(value) && !Array.isArray(elValue)) {
           const idx = value.findIndex((val) => val === elValue);
           if (idx > -1) {
             setValue(value.filter((_, i) => i !== idx));
