@@ -7,6 +7,7 @@ import {
   Tooltip,
   Modal,
   useTheme,
+  useToastBarDispatch,
   Button,
   lighten,
   darken,
@@ -23,6 +24,7 @@ const VideoMessageRecorder = (props) => {
   const { theme } = useTheme();
   const { mode } = useTheme();
   const styles = getCommonRecorderStyles(theme);
+  const dispatchToastMessage = useToastBarDispatch();
 
   const [state, setRecordState] = useState('idle'); // 1. idle, 2. preview.
 
@@ -122,9 +124,16 @@ const VideoMessageRecorder = (props) => {
     setTime('00:00');
   };
 
-  const openWindowToRecord = () => {
-    startCameraAndMic();
+  const openWindowToRecord = async () => {
+    // Open the preview first: the stream attaches to its video element.
     setRecordState('preview');
+    if (await startCameraAndMic()) return;
+    setRecordState('idle');
+    dispatchToastMessage({
+      type: 'error',
+      message:
+        'Unable to record video. Check your camera, microphone and browser permissions.',
+    });
   };
 
   const handleStartRecording = () => {

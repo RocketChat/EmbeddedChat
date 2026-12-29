@@ -66,7 +66,7 @@ export function useNewMediaRecorder({ constraints, videoRef, onStop }) {
   const chunks = useRef([]);
 
   async function startCameraAndMic() {
-    if (isStreaming) return;
+    if (isStreaming) return true;
     try {
       const _stream = await navigator.mediaDevices.getUserMedia(constraints);
       setStream(_stream);
@@ -74,8 +74,10 @@ export function useNewMediaRecorder({ constraints, videoRef, onStop }) {
       if (videoRef.current) {
         videoRef.current.srcObject = _stream;
       }
+      return true;
     } catch (error) {
       console.error('Error starting camera and mic:', error);
+      return false;
     }
   }
 
