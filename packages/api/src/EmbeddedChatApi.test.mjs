@@ -338,3 +338,76 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi logout (#1158)", () => {
+  it("closes the realtime connection and stops subscriptions", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    let closed = 0;
+    const stopped = [];
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: async () => {}, close: () => (closed += 1) },
+        account: { loginWithToken: async () => {}, uid: undefined },
+        stream: (name) => ({ stop: () => stopped.push(name) }),
+      },
+      auth: { logout: async () => {} },
+    });
+    await api.connect(false);
+    const before = closed;
+
+    const result = await api.logout();
+
+    assert.equal(result, undefined);
+    assert.equal(closed, before + 1);
+    assert.deepEqual(stopped, ["room-messages", "notify-room", "notify-room"]);
+    assert.deepEqual(api._activeSubscriptions, []);
+  });
+
+  it("still closes the connection when the logout request fails", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    let closed = 0;
+    const failure = new Error("network down");
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: async () => {}, close: () => (closed += 1) },
+      },
+      auth: {
+        logout: async () => {
+          throw failure;
+        },
+      },
+    });
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      assert.equal(await api.logout(), failure);
+    } finally {
+      console.error = originalError;
+    }
+    assert.equal(closed, 1);
+  });
+
+  it("discards a connect that is still in flight", async () => {
+    const connectDeferred = deferred();
+    const streams = [];
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: () => connectDeferred.promise, close: () => {} },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+      auth: { logout: async () => {} },
+    });
+
+    const pending = api.connect(false);
+    await api.logout();
+    connectDeferred.resolve();
+    await pending;
+
+    assert.deepEqual(streams, []);
+  });
+});
