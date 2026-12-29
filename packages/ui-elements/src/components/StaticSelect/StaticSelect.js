@@ -24,16 +24,14 @@ const StaticSelect = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [internalValue, setInternalValue] = useState(value || '');
-  const [selectedOption, setSelectedOption] = useState(null);
+  const selectedOption = options.find(
+    (option) => option.value === internalValue
+  );
   const staticSelectRef = useRef(null);
 
   useEffect(() => {
     setInternalValue(value || '');
-    const option = options.find((opt) => opt.value === value);
-    if (option) {
-      setSelectedOption(option);
-    }
-  }, [value, options]);
+  }, [value]);
 
   const toggleDropdown = () => {
     if (!disabled) {
@@ -42,9 +40,7 @@ const StaticSelect = ({
   };
 
   const handleSelect = (optionValue) => {
-    const selectedOpt = options.find((opt) => opt.value === optionValue);
     setInternalValue(optionValue);
-    setSelectedOption(selectedOpt);
     setIsOpen(false);
     if (onSelect) {
       onSelect(optionValue);
