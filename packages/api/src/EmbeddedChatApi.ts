@@ -167,10 +167,10 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async login(userOrEmail: string, password: string, code: string) {
+  async login(userOrEmail: string, password: string, code?: string) {
     let credentials;
     if (!code) {
-      credentials = credentials = {
+      credentials = {
         user: userOrEmail.trim(),
         password,
       };
@@ -189,8 +189,16 @@ export default class EmbeddedChatApi {
       return { status: "success", me: data.me };
     } catch (error) {
       if (error instanceof ApiError && error.response?.status === 401) {
-        const authErrorRes = await error.response.json();
-        return { error: authErrorRes?.error };
+        let authErrorRes: { error?: string } | undefined;
+        try {
+          authErrorRes = await error.response.json();
+        } catch {
+          // Non-JSON 401 response (e.g., proxy HTML or empty body)
+        }
+        return {
+          error:
+            authErrorRes?.error || error.response.statusText || "Unauthorized",
+        };
       }
       console.error(error instanceof Error ? error.message : error);
       throw error;
