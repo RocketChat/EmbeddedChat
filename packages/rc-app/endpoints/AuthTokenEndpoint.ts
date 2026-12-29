@@ -22,16 +22,22 @@ export class AuthTokenEndpoint extends ApiEndpoint {
         origin?: string
     ): Promise<Record<string, string>> {
         const allowedOrigins = await getAllowedOrigins(read);
-        const allowedOrigin =
-            origin && allowedOrigins.includes(origin)
-                ? origin
-                : allowedOrigins[0] ?? "*";
-        return {
+        const headers: Record<string, string> = {
             "Access-Control-Allow-Credentials": "true",
-            "Access-Control-Allow-Origin": allowedOrigin,
             "Access-Control-Allow-Methods": methods,
             "Access-Control-Allow-Headers": "Content-Type",
         };
+        // An empty allowed-origins list permits every origin. Because
+        // browsers reject "*" together with Allow-Credentials, echo the
+        // request origin when permitted and omit the header otherwise.
+        const originAllowed =
+            allowedOrigins.length === 0 ||
+            (origin !== undefined && allowedOrigins.includes(origin));
+        if (originAllowed) {
+            headers["Access-Control-Allow-Origin"] =
+                origin ?? allowedOrigins[0] ?? "*";
+        }
+        return headers;
     }
 
     public async post(
