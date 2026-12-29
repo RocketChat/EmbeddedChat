@@ -471,14 +471,14 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         applyMediaResult(result, signal);
       } catch (err) {
         if (err?.name !== 'AbortError' && isMounted && !signal.aborted) {
-          if (err?.status === 401 || err?.status === 403) {
-            clearProtectedMedia();
-          } else {
+          if (err?.name === 'TypeError' && !err?.status) {
             lastSessionKey = null;
             // Keep direct URL fallback for network/CORS preflight errors (e.g. when
             // Protect Uploaded Files is disabled and /file-upload lacks CORS headers).
             cleanupActiveBlobUrl();
             setMediaUrl(cleanUrl);
+          } else {
+            clearProtectedMedia();
           }
         }
       }

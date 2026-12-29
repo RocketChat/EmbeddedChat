@@ -145,7 +145,7 @@ const AttachmentMetadata = ({
             await fetchExternalOrFallback(result.url);
           }
         } catch (err) {
-          if (err?.status === 401 || err?.status === 403) {
+          if (err?.name !== 'TypeError' || err?.status) {
             throw err;
           }
           // Network/CORS preflight failure (e.g. Protect Uploaded Files OFF without

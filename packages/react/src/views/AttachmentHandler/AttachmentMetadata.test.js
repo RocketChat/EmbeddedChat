@@ -126,6 +126,46 @@ describe('AttachmentMetadata handleDownload', () => {
     );
   });
 
+  it('does NOT fall back on HTTP errors such as 404, 429, or 500', async () => {
+    const anchorClickSpy = jest
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    const statuses = [404, 429, 500];
+    await statuses.reduce(async (prev, status) => {
+      await prev;
+      mockDispatchToast.mockClear();
+      global.fetch = jest.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status,
+        })
+      );
+
+      await renderMetadata(
+        {
+          title: 'missing.png',
+          title_link: `/file-upload/${status}/missing.png`,
+        },
+        {
+          getHost: () => 'https://example.com/chat',
+          auth: { currentUser: { authToken: 'tok-1', userId: 'usr-1' } },
+        }
+      );
+
+      await clickDownload();
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(anchorClickSpy).not.toHaveBeenCalled();
+      expect(mockDispatchToast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'error',
+          message: `Download failed with status ${status}`,
+        })
+      );
+    }, Promise.resolve());
+  });
+
   it('resolves relative URLs outside /file-upload/ against the Rocket.Chat host', async () => {
     const originalCreateObjectURL = URL.createObjectURL;
     const originalRevokeObjectURL = URL.revokeObjectURL;

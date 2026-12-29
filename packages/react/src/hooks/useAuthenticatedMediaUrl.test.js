@@ -203,6 +203,27 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
     expect(container.querySelector('img').getAttribute('src')).toBeNull();
   });
 
+  it('clears src and does NOT fall back to cleanUrl on 404, 429, or 500', async () => {
+    const statuses = [404, 429, 500];
+    await statuses.reduce(async (prev, status) => {
+      await prev;
+      global.fetch = jest.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status,
+        })
+      );
+
+      await renderWithAuth(
+        `/file-upload/${status}/file.png`,
+        'https://example.com/chat'
+      );
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('img').getAttribute('src')).toBeNull();
+    }, Promise.resolve());
+  });
+
   it('loads public images in anonymousMode (unauthenticated) without auth headers when server allows access', async () => {
     global.fetch = jest.fn(() =>
       Promise.resolve({
@@ -269,6 +290,27 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
 
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(container.querySelector('img').getAttribute('src')).toBeNull();
+  });
+
+  it('clears src and does NOT fall back to cleanUrl on 404, 429, or 500', async () => {
+    const statuses = [404, 429, 500];
+    await statuses.reduce(async (prev, status) => {
+      await prev;
+      global.fetch = jest.fn(() =>
+        Promise.resolve({
+          ok: false,
+          status,
+        })
+      );
+
+      await renderWithAuth(
+        `/file-upload/${status}/file.png`,
+        'https://example.com/chat'
+      );
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(container.querySelector('img').getAttribute('src')).toBeNull();
+    }, Promise.resolve());
   });
 
   it('does not abort in-flight anonymousMode fetch when onAuthChange(null) fires', async () => {
