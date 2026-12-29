@@ -169,4 +169,133 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
     expect(global.fetch).toHaveBeenCalledTimes(1);
     expect(container.querySelector('img').getAttribute('src')).toBeNull();
   });
+
+  it('loads public images in anonymousMode (unauthenticated) without auth headers when server allows access', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: () =>
+          Promise.resolve({
+            redirectUrl: 'https://cdn.example.com/public-photo.png',
+          }),
+      })
+    );
+
+    const anonRcInstance = {
+      getHost: () => 'https://example.com/chat',
+      auth: { currentUser: null },
+    };
+
+    await act(async () => {
+      root.render(
+        <RCContext.Provider value={{ RCInstance: anonRcInstance }}>
+          <TestImage
+            mediaPath="/file-upload/123/public-photo.png"
+            host="https://example.com/chat"
+          />
+        </RCContext.Provider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [, fetchOpts] = global.fetch.mock.calls[0];
+    expect(fetchOpts.headers).toBeUndefined();
+    expect(container.querySelector('img').getAttribute('src')).toBe(
+      'https://cdn.example.com/public-photo.png'
+    );
+  });
+
+  it('clears src in anonymousMode when Protect Uploaded Files returns 401 or 403', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: false,
+        status: 403,
+      })
+    );
+
+    const anonRcInstance = {
+      getHost: () => 'https://example.com/chat',
+      auth: { currentUser: null },
+    };
+
+    await act(async () => {
+      root.render(
+        <RCContext.Provider value={{ RCInstance: anonRcInstance }}>
+          <TestImage
+            mediaPath="/file-upload/123/protected.png"
+            host="https://example.com/chat"
+          />
+        </RCContext.Provider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('img').getAttribute('src')).toBeNull();
+  });
+
+  it('does not abort in-flight anonymousMode fetch when onAuthChange(null) fires', async () => {
+    let authListener = null;
+    let resolveFetch = null;
+    global.fetch = jest.fn(
+      () =>
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        })
+    );
+
+    const anonRcInstance = {
+      getHost: () => 'https://example.com/chat',
+      auth: {
+        currentUser: null,
+        getCurrentUser: () => Promise.resolve(null),
+        onAuthChange: (cb) => {
+          authListener = cb;
+        },
+        removeAuthListener: jest.fn(),
+      },
+    };
+
+    await act(async () => {
+      root.render(
+        <RCContext.Provider value={{ RCInstance: anonRcInstance }}>
+          <TestImage
+            mediaPath="/file-upload/123/public-photo.png"
+            host="https://example.com/chat"
+          />
+        </RCContext.Provider>
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [, fetchOpts] = global.fetch.mock.calls[0];
+    expect(fetchOpts.signal.aborted).toBe(false);
+
+    // Simulate auth listener firing null during anonymous initialization
+    await act(async () => {
+      authListener?.(null);
+      resolveFetch({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: () =>
+          Promise.resolve({
+            redirectUrl: 'https://cdn.example.com/public-photo.png',
+          }),
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchOpts.signal.aborted).toBe(false);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('img').getAttribute('src')).toBe(
+      'https://cdn.example.com/public-photo.png'
+    );
+  });
 });

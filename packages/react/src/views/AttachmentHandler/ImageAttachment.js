@@ -5,28 +5,7 @@ import { Box, Avatar, useTheme } from '@embeddedchat/ui-elements';
 import AttachmentMetadata from './AttachmentMetadata';
 import ImageGallery from '../ImageGallery/ImageGallery';
 import RCContext from '../../context/RCInstance';
-import useAuthenticatedMediaUrl, {
-  resolveMediaUrl,
-} from '../../hooks/useAuthenticatedMediaUrl';
-
-const useAttachmentMediaUrls = (imageUrl, titleLink, host, RCInstance) => {
-  const effectiveHost = host || RCInstance?.getHost?.() || '';
-  const resolvedImagePath = resolveMediaUrl(imageUrl, effectiveHost);
-  const resolvedTitlePath = resolveMediaUrl(titleLink, effectiveHost);
-  const hasDistinctTitleLink =
-    Boolean(resolvedTitlePath) && resolvedTitlePath !== resolvedImagePath;
-
-  const mediaUrl = useAuthenticatedMediaUrl(imageUrl, host);
-  const distinctTitleUrl = useAuthenticatedMediaUrl(
-    hasDistinctTitleLink ? titleLink : '',
-    host
-  );
-
-  return {
-    mediaUrl,
-    titleUrl: hasDistinctTitleLink ? distinctTitleUrl : mediaUrl,
-  };
-};
+import useAuthenticatedMediaUrl from '../../hooks/useAuthenticatedMediaUrl';
 
 const NestedImageAttachment = ({
   nestedAttachment,
@@ -38,13 +17,7 @@ const NestedImageAttachment = ({
   setShowGallery,
   showGallery,
 }) => {
-  const { RCInstance } = useContext(RCContext);
-  const { mediaUrl, titleUrl } = useAttachmentMediaUrls(
-    nestedAttachment.image_url,
-    nestedAttachment.title_link,
-    host,
-    RCInstance
-  );
+  const mediaUrl = useAuthenticatedMediaUrl(nestedAttachment.image_url, host);
 
   return (
     <Box css={variantStyles.imageAttachmentContainer}>
@@ -90,7 +63,7 @@ const NestedImageAttachment = ({
         )}
         <AttachmentMetadata
           attachment={nestedAttachment}
-          url={titleUrl || mediaUrl}
+          url={mediaUrl}
           variantStyles={variantStyles}
         />
         <img
@@ -153,12 +126,7 @@ const ImageAttachment = ({
     setIsExpanded((prevState) => !prevState);
   };
 
-  const { mediaUrl, titleUrl } = useAttachmentMediaUrls(
-    attachment.image_url,
-    attachment.title_link,
-    host,
-    RCInstance
-  );
+  const mediaUrl = useAuthenticatedMediaUrl(attachment.image_url, host);
 
   return (
     <Box css={variantStyles.imageAttachmentContainer}>
@@ -211,7 +179,7 @@ const ImageAttachment = ({
         >
           <AttachmentMetadata
             attachment={attachment}
-            url={titleUrl || mediaUrl}
+            url={mediaUrl}
             variantStyles={variantStyles}
             msg={msg}
             onExpandCollapseClick={toggleExpanded}

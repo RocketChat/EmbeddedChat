@@ -129,10 +129,6 @@ const AttachmentMetadata = ({
       };
 
       if (isProtected) {
-        if (!token || !userId) {
-          showDownloadErrorToast(dispatchToastMessage, 401);
-          return;
-        }
         const result = await fetchProtectedMediaResult({
           url: resolvedUrl,
           token,

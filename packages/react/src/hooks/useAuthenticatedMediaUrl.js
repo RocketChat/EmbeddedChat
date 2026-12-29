@@ -210,12 +210,17 @@ export const isProtectedFileUpload = (mediaPath, host) => {
 };
 
 const fetchWithAuth = async (targetUrl, { token, userId, signal }) => {
+  const headers =
+    token && userId
+      ? {
+          'X-Auth-Token': token,
+          'X-User-Id': userId,
+        }
+      : undefined;
+
   const response = await fetch(targetUrl, {
     method: 'GET',
-    headers: {
-      'X-Auth-Token': token,
-      'X-User-Id': userId,
-    },
+    ...(headers ? { headers } : {}),
     redirect: 'error',
     cache: 'no-store',
     signal,
@@ -384,24 +389,21 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
 
     const loadProtectedMedia = async (user) => {
       const { token, userId } = getCredentialsFromUser(user, RCInstance);
+      const isAuthenticated = Boolean(token && userId);
 
       if (tracker) {
-        syncTrackerCredentials(tracker, token, userId);
+        syncTrackerCredentials(
+          tracker,
+          isAuthenticated ? token : null,
+          isAuthenticated ? userId : null
+        );
       }
 
-      if (!token || !userId) {
-        lastSessionKey = null;
-        if (activeController) {
-          activeController.abort();
-          activeController = null;
-        }
-        clearProtectedMedia();
-        return;
-      }
-
-      const sessionKey = tracker
-        ? getCacheKey(tracker, userId, cleanUrl)
-        : `${userId}:${cleanUrl}`;
+      const sessionKey = isAuthenticated
+        ? tracker
+          ? getCacheKey(tracker, userId, cleanUrl)
+          : `${userId}:${cleanUrl}`
+        : `anon:${cleanUrl}`;
 
       // Avoid aborting or duplicating a fetch when the auth listener fires
       // with the same active session already loaded/loading.
@@ -420,7 +422,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       lastSessionKey = sessionKey;
 
       // Check session-scoped in-memory cache first (evicting expired signed URLs)
-      if (tracker && tracker.entries.has(sessionKey)) {
+      if (isAuthenticated && tracker && tracker.entries.has(sessionKey)) {
         const cached = tracker.entries.get(sessionKey);
         if (isCachedEntryFresh(cached)) {
           applyMediaResult(cached, signal);
@@ -449,8 +451,8 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
         const requestSessionId = tracker ? tracker.sessionId : null;
         const result = await fetchProtectedMediaResult({
           url: cleanUrl,
-          token,
-          userId,
+          token: isAuthenticated ? token : null,
+          userId: isAuthenticated ? userId : null,
           signal,
         });
 
@@ -463,14 +465,16 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
           return;
         }
 
-        cacheEntry(tracker, userId, cleanUrl, result);
+        if (isAuthenticated) {
+          cacheEntry(tracker, userId, cleanUrl, result);
+        }
         applyMediaResult(result, signal);
       } catch (err) {
         if (err?.name !== 'AbortError' && isMounted && !signal.aborted) {
-          lastSessionKey = null;
           if (err?.status === 401 || err?.status === 403) {
             clearProtectedMedia();
           } else {
+            lastSessionKey = null;
             // Keep direct URL fallback for network/CORS preflight errors (e.g. when
             // Protect Uploaded Files is disabled and /file-upload lacks CORS headers).
             cleanupActiveBlobUrl();
@@ -502,19 +506,7 @@ const useAuthenticatedMediaUrl = (mediaPath, host) => {
       if (!isMounted) {
         return;
       }
-      if (!user) {
-        if (tracker) {
-          syncTrackerCredentials(tracker, null, null);
-        }
-        lastSessionKey = null;
-        if (activeController) {
-          activeController.abort();
-          activeController = null;
-        }
-        clearProtectedMedia();
-        return;
-      }
-      loadProtectedMedia(user);
+      loadProtectedMedia(user || null);
     };
 
     if (RCInstance?.auth?.onAuthChange) {
