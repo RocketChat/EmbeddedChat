@@ -9,6 +9,14 @@ import {
 } from '@embeddedchat/ui-elements';
 import getLinkPreviewStyles from './LinkPreview.styles';
 
+const resolveThumbnailUrl = (thumbnail, pageUrl) => {
+  try {
+    return new URL(thumbnail, pageUrl).href;
+  } catch {
+    return thumbnail;
+  }
+};
+
 const LinkPreview = ({
   className = '',
   style = {},
@@ -70,11 +78,7 @@ const LinkPreview = ({
             <Box style={{ overflow: 'hidden' }}>
               <a href={url} target="_blank" rel="noopener noreferrer">
                 <img
-                  src={
-                    isThumbnail.startsWith('/')
-                      ? `${url}${isThumbnail}`
-                      : isThumbnail
-                  }
+                  src={resolveThumbnailUrl(isThumbnail, url)}
                   alt={meta.ogImageAlt}
                   style={{
                     width: '100%',
