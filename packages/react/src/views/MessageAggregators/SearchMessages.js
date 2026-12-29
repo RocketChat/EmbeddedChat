@@ -8,8 +8,12 @@ const SearchMessages = () => {
   const viewType = variantOverrides.viewType || 'Sidebar';
   const { RCInstance } = useContext(RCContext);
   const [text, setText] = useState('');
-  const [messageList, setMessageList] = useState([]);
+  const [results, setResults] = useState({
+    instance: RCInstance,
+    messages: [],
+  });
   const latestRequest = useRef(0);
+  const messageList = results.instance === RCInstance ? results.messages : [];
 
   const handleInputChange = (e) => {
     latestRequest.current += 1;
@@ -20,7 +24,7 @@ const SearchMessages = () => {
     const requestId = latestRequest.current + 1;
     latestRequest.current = requestId;
     if (!text.trim()) {
-      setMessageList([]);
+      setResults({ instance: RCInstance, messages: [] });
       return undefined;
     }
 
@@ -28,11 +32,14 @@ const SearchMessages = () => {
       try {
         const res = await RCInstance.getSearchMessages(text);
         if (latestRequest.current === requestId) {
-          setMessageList(Array.isArray(res?.messages) ? res.messages : []);
+          setResults({
+            instance: RCInstance,
+            messages: Array.isArray(res?.messages) ? res.messages : [],
+          });
         }
       } catch {
         if (latestRequest.current === requestId) {
-          setMessageList([]);
+          setResults({ instance: RCInstance, messages: [] });
         }
       }
     }, 500);
