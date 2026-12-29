@@ -68,21 +68,40 @@ export abstract class BaseAIAdapter implements IAIAdapter {
       },
     };
 
-    const participantPrefixes = history
-      .map((message) => message.u.username)
-      .filter(Boolean)
-      .map(
-        (username) =>
-          new RegExp(
-            `^${username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:(?:\\s+|$)`,
-            "i"
-          )
-      );
+    const escapeRegExp = (value: string): string =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const participantPatterns = new Map<string, RegExp>();
+    for (const message of history) {
+      const username = message.u.username?.trim();
+      if (username) {
+        const key = `user:${username.toLowerCase()}`;
+        if (!participantPatterns.has(key)) {
+          participantPatterns.set(
+            key,
+            new RegExp(`^@?${escapeRegExp(username)}:(?:\\s+|$)`, "i")
+          );
+        }
+      }
+
+      const displayName = message.u.name?.trim();
+      if (
+        displayName &&
+        displayName.toLowerCase() !== username?.toLowerCase()
+      ) {
+        const key = `name:${displayName.toLowerCase()}`;
+        if (!participantPatterns.has(key)) {
+          participantPatterns.set(
+            key,
+            new RegExp(`^${escapeRegExp(displayName)}:(?:\\s+|$)`, "i")
+          );
+        }
+      }
+    }
 
     const roleLabelPrefix =
       /^(?:current\s+user|other\s+participant):(?:\s+|$)/i;
-    const speakerLabelPrefix =
-      /^@?[\p{L}_][\p{L}\p{N}._-]{0,30}(?:\s+(?:[\p{Lu}][\p{L}\p{N}._-]{0,20}|\d{1,3})){0,2}:(?:\s+|$)/u;
+    const knownPrefixes = [roleLabelPrefix, ...participantPatterns.values()];
 
     const transcript = history
       .map(
@@ -94,20 +113,20 @@ export abstract class BaseAIAdapter implements IAIAdapter {
       .join("\n");
 
     const cleanSuggestion = (suggestion: string): string => {
-      let result = suggestion
+      const result = suggestion
         .trim()
         .replace(/^(?:[-*•]|\d+[.)])\s*/, "")
         .replace(/^["'`]|["'`]$/g, "");
-      participantPrefixes.forEach((prefix) => {
-        result = result.replace(prefix, "");
-      });
-      // A model occasionally invents or slightly misspells a participant name.
-      // Suggestions never need a leading label, so remove it even when it did
-      // not exactly match a known username — without stripping times, URLs, or prose.
-      return result
-        .replace(roleLabelPrefix, "")
-        .replace(speakerLabelPrefix, "")
-        .trim();
+
+      // Only strip a single confidently identifiable role or participant prefix,
+      // then stop so subsequent colons in the reply itself are preserved.
+      for (const prefix of knownPrefixes) {
+        if (prefix.test(result)) {
+          return result.replace(prefix, "").trim();
+        }
+      }
+
+      return result.trim();
     };
 
     const response = await this.sendPrompt(
