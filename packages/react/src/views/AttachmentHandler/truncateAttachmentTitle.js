@@ -7,11 +7,18 @@ const segmenter =
 export default function truncateAttachmentTitle(title) {
   if (!title || title.length <= titleLimit) return title;
 
-  const characters = segmenter
-    ? Array.from(segmenter.segment(title), ({ segment }) => segment)
-    : Array.from(title);
+  const characters = (segmenter ? segmenter.segment(title) : title)[
+    Symbol.iterator
+  ]();
+  let prefix = '';
+  let count = 0;
+  let character = characters.next();
 
-  return characters.length > titleLimit
-    ? `${characters.slice(0, titleLimit).join('')}...`
-    : title;
+  while (!character.done && count < titleLimit) {
+    prefix += segmenter ? character.value.segment : character.value;
+    count += 1;
+    character = characters.next();
+  }
+
+  return character.done ? title : `${prefix}...`;
 }
