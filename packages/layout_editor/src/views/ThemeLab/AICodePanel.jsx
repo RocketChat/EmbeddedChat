@@ -11,6 +11,7 @@ import {
   GENERATED_UI_PLACEMENTS,
 } from '@embeddedchat/ui-kit';
 import {
+  GeminiAdapter,
   OllamaAdapter,
   OpenAIAdapter,
   MockAdapter,
@@ -30,7 +31,7 @@ const AICodePanel = () => {
   const [open, setOpen] = useState(false);
   const [provider, setProvider] = useState(() => {
     const savedProvider = localStorage.getItem('ec_ai_provider');
-    return ['mock', 'ollama', 'openai'].includes(savedProvider)
+    return ['mock', 'ollama', 'openai', 'gemini'].includes(savedProvider)
       ? savedProvider
       : 'mock';
   });
@@ -48,6 +49,17 @@ const AICodePanel = () => {
   );
   const [openAIBaseUrl, setOpenAIBaseUrl] = useState(
     'https://api.openai.com/v1'
+  );
+
+  // Gemini states
+  const [geminiKey, setGeminiKey] = useState(
+    () => localStorage.getItem('ec_gemini_key') || ''
+  );
+  const [geminiModel, setGeminiModel] = useState(
+    () => localStorage.getItem('ec_gemini_model') || 'gemini-3.6-flash'
+  );
+  const [geminiBaseUrl, setGeminiBaseUrl] = useState(
+    'https://generativelanguage.googleapis.com'
   );
 
   // Generation & Layout states
@@ -141,6 +153,14 @@ const AICodePanel = () => {
       return;
     }
 
+    if (provider === 'gemini' && !geminiKey.trim()) {
+      dispatchToastMessage({
+        type: 'error',
+        message: 'Gemini API Key is required.',
+      });
+      return;
+    }
+
     setIsGenerating(true);
     setErrorMsg(null);
 
@@ -156,6 +176,12 @@ const AICodePanel = () => {
           apiKey: openAIKey,
           model: openAIModel,
           baseUrl: openAIBaseUrl || undefined,
+        });
+      } else if (provider === 'gemini') {
+        adapter = new GeminiAdapter({
+          apiKey: geminiKey.trim(),
+          model: geminiModel,
+          ...(geminiBaseUrl.trim() && { baseUrl: geminiBaseUrl.trim() }),
         });
       } else {
         adapter = new MockAdapter();
@@ -191,6 +217,9 @@ const AICodePanel = () => {
     openAIKey,
     openAIModel,
     openAIBaseUrl,
+    geminiKey,
+    geminiModel,
+    geminiBaseUrl,
     draftBlocks,
     isGenerating,
     dispatchToastMessage,
@@ -299,6 +328,7 @@ const AICodePanel = () => {
               <option value="mock">Demo (Mock)</option>
               <option value="ollama">Local (Ollama)</option>
               <option value="openai">Cloud (OpenAI)</option>
+              <option value="gemini">Cloud (Gemini)</option>
             </select>
           </Box>
 
@@ -362,6 +392,48 @@ const AICodePanel = () => {
                   onChange={(e) => setOpenAIBaseUrl(e.target.value)}
                   placeholder="https://api.openai.com/v1"
                   aria-label="OpenAI Base URL"
+                />
+              </Box>
+            </>
+          )}
+
+          {provider === 'gemini' && (
+            <>
+              <Box>
+                <span css={styles.fieldLabel}>Gemini API Key</span>
+                <input
+                  type="password"
+                  css={styles.input}
+                  value={geminiKey}
+                  onChange={(e) => {
+                    setGeminiKey(e.target.value);
+                    localStorage.setItem('ec_gemini_key', e.target.value);
+                  }}
+                  placeholder="AIza..."
+                  aria-label="Gemini API Key"
+                />
+              </Box>
+              <Box>
+                <span css={styles.fieldLabel}>Gemini Model</span>
+                <input
+                  css={styles.input}
+                  value={geminiModel}
+                  onChange={(e) => {
+                    setGeminiModel(e.target.value);
+                    localStorage.setItem('ec_gemini_model', e.target.value);
+                  }}
+                  placeholder="gemini-3.6-flash"
+                  aria-label="Gemini Model"
+                />
+              </Box>
+              <Box>
+                <span css={styles.fieldLabel}>Gemini Base URL</span>
+                <input
+                  css={styles.input}
+                  value={geminiBaseUrl}
+                  onChange={(e) => setGeminiBaseUrl(e.target.value)}
+                  placeholder="https://generativelanguage.googleapis.com"
+                  aria-label="Gemini Base URL"
                 />
               </Box>
             </>

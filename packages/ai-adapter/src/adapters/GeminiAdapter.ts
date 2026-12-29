@@ -1,6 +1,11 @@
 import { LayoutBlock } from "@rocket.chat/ui-kit";
 import { BaseAIAdapter } from "../BaseAIAdapter";
 import { AIContext, AIResponse, AITaskConfigs } from "../types";
+import {
+  UI_KIT_GENERATION_SYSTEM_PROMPT,
+  UI_KIT_JSON_SCHEMA,
+  validateAndExtractBlocks,
+} from "../utils/validation";
 
 interface GeminiConfig {
   apiKey?: string;
@@ -10,6 +15,22 @@ interface GeminiConfig {
   assistantUsername?: string;
   tasks?: AITaskConfigs;
 }
+
+/**
+ * Gemini ignores `const` in response schemas, so replace it with the
+ * equivalent single-value `enum`. Returns a copy; the input is not modified.
+ */
+const constToEnum = (node: unknown): unknown => {
+  if (Array.isArray(node)) return node.map(constToEnum);
+  if (!node || typeof node !== "object") return node;
+
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (key === "const") out.enum = [value];
+    else out[key] = constToEnum(value);
+  }
+  return out;
+};
 
 export class GeminiAdapter extends BaseAIAdapter {
   name = "Gemini";
@@ -120,7 +141,49 @@ export class GeminiAdapter extends BaseAIAdapter {
     prompt: string,
     existingBlocks?: LayoutBlock[]
   ): Promise<{ blocks: LayoutBlock[]; componentType: string }> {
-    throw new Error("generateUIBlocks not implemented for Gemini adapter");
+    const res = await fetch(this.endpoint(this.config.model), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...this.config.headers,
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: UI_KIT_GENERATION_SYSTEM_PROMPT }],
+        },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: `Prompt: "${prompt}"\n\nExisting Blocks:\n${JSON.stringify(
+                  existingBlocks ?? []
+                )}`,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseFormat: {
+            text: {
+              mimeType: "APPLICATION_JSON",
+              schema: constToEnum(UI_KIT_JSON_SCHEMA),
+            },
+          },
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Gemini API error: ${res.status}`);
+    }
+
+    const data = await res.json();
+    const parts: Array<{ text?: string }> =
+      data.candidates?.[0]?.content?.parts ?? [];
+    return validateAndExtractBlocks(
+      parts.map((part) => part.text ?? "").join("")
+    );
   }
 
   async isAvailable(): Promise<boolean> {
