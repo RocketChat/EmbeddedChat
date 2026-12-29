@@ -122,6 +122,39 @@ describe('useAuthenticatedMediaUrl fallback behavior', () => {
     });
   };
 
+  it('sends X-Auth-Token, X-User-Id, cache: no-store, and redirect: error for logged-in users', async () => {
+    global.fetch = jest.fn(() =>
+      Promise.resolve({
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: () =>
+          Promise.resolve({
+            redirectUrl: 'https://cdn.example.com/private-photo.png',
+          }),
+      })
+    );
+
+    await renderWithAuth(
+      '/file-upload/123/private-photo.png',
+      'https://example.com/chat'
+    );
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [fetchedUrl, fetchOpts] = global.fetch.mock.calls[0];
+    expect(fetchedUrl).toBe(
+      'https://example.com/chat/file-upload/123/private-photo.png?replyWithRedirectUrl=true'
+    );
+    expect(fetchOpts.headers).toEqual({
+      'X-Auth-Token': 'tok-1',
+      'X-User-Id': 'usr-1',
+    });
+    expect(fetchOpts.cache).toBe('no-store');
+    expect(fetchOpts.redirect).toBe('error');
+    expect(container.querySelector('img').getAttribute('src')).toBe(
+      'https://cdn.example.com/private-photo.png'
+    );
+  });
+
   it('falls back to cleanUrl on network/CORS preflight errors', async () => {
     global.fetch = jest.fn(() =>
       Promise.reject(new TypeError('Failed to fetch'))

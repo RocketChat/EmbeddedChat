@@ -108,16 +108,20 @@ const AttachmentMetadata = ({
         triggerBlobDownload(blob, filename);
       };
 
-      const fetchExternalOrFallback = async (externalUrl) => {
+      const fetchExternalOrFallback = async (
+        externalUrl,
+        { allowProtectedFallback = false } = {}
+      ) => {
         try {
           await fetchAndTriggerDownload(externalUrl, { redirect: 'error' });
         } catch (fetchErr) {
-          // If cross-origin storage (e.g. S3/GCS) omits CORS headers, fetch throws
-          // TypeError; fall back to opening the validated external URL directly.
-          // Never fall back for unauthenticated Rocket.Chat /file-upload/ or /ufs/ URLs.
+          // If cross-origin storage (e.g. S3/GCS or unprotected /file-upload without CORS)
+          // omits CORS headers, fetch throws TypeError; fall back to opening the validated URL.
+          // Never fall back when explicitly disallowed for unauthenticated protected URLs.
           if (
             fetchErr?.name === 'TypeError' &&
-            !isProtectedFileUpload(externalUrl, host)
+            (allowProtectedFallback ||
+              !isProtectedFileUpload(externalUrl, host))
           ) {
             const opened = triggerExternalDownload(externalUrl, filename);
             if (opened) {
@@ -129,20 +133,31 @@ const AttachmentMetadata = ({
       };
 
       if (isProtected) {
-        const result = await fetchProtectedMediaResult({
-          url: resolvedUrl,
-          token,
-          userId,
-        });
-        if (result.kind === 'blob') {
-          triggerBlobDownload(result.blob, filename);
-        } else {
-          await fetchExternalOrFallback(result.url);
+        try {
+          const result = await fetchProtectedMediaResult({
+            url: resolvedUrl,
+            token,
+            userId,
+          });
+          if (result.kind === 'blob') {
+            triggerBlobDownload(result.blob, filename);
+          } else {
+            await fetchExternalOrFallback(result.url);
+          }
+        } catch (err) {
+          if (err?.status === 401 || err?.status === 403) {
+            throw err;
+          }
+          // Network/CORS preflight failure (e.g. Protect Uploaded Files OFF without
+          // Access-Control-Allow-Headers): fall back to unauthenticated download.
+          await fetchExternalOrFallback(resolvedUrl, {
+            allowProtectedFallback: true,
+          });
         }
-      } else if (/^https?:\/\//i.test(sourceUrl)) {
-        await fetchExternalOrFallback(sourceUrl);
+      } else if (/^https?:\/\//i.test(resolvedUrl)) {
+        await fetchExternalOrFallback(resolvedUrl);
       } else {
-        await fetchAndTriggerDownload(sourceUrl);
+        await fetchAndTriggerDownload(resolvedUrl);
       }
     } catch (error) {
       console.error('Error downloading the file:', error);
