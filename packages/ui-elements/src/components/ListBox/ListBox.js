@@ -39,7 +39,7 @@ const ListBox = ({
 
   const handleOptionClick = useCallback(
     (option) => {
-      if (onSelect) {
+      if (onSelect && option) {
         onSelect(option.value);
       }
     },
