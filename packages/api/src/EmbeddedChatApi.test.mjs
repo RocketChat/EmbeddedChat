@@ -33,6 +33,8 @@ function attachConnectStubs(api, overrides = {}) {
   api._applyCredentials = () => {};
   api._activeSubscriptions = [];
   api._connectPromise = null;
+  api._closePromise = null;
+  api._closingSocket = null;
   api._connectionGeneration = 0;
   api.onMessageCallbacks = [];
   api.onMessageDeleteCallbacks = [];
@@ -336,5 +338,187 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     secondConnect.resolve();
     await p2;
     assert.ok(streams.length > 0);
+  });
+
+  it("propagates active _doConnect errors and closes connection", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    let closeCalls = 0;
+    const expectedError = new Error("DDP connection failed");
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          connect: async () => {
+            throw expectedError;
+          },
+          close: () => {
+            closeCalls += 1;
+          },
+        },
+        account: { loginWithToken: async () => {} },
+        stream: () => ({ stop: () => {} }),
+      },
+    });
+
+    await assert.rejects(
+      () => api.connect(true),
+      (err) => err === expectedError
+    );
+    assert.equal(closeCalls, 2);
+    assert.equal(api._activeSubscriptions.length, 0);
+  });
+
+  it("starts sdk.connection.connect synchronously when no socket is open and immediate close leaves 0 subscriptions", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    const connectDeferred = deferred();
+    let connectCalls = 0;
+    let streamCalls = 0;
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          ws: undefined,
+          connect: () => {
+            connectCalls += 1;
+            return connectDeferred.promise;
+          },
+          close: () => {},
+        },
+        account: { loginWithToken: async () => {} },
+        stream: () => {
+          streamCalls += 1;
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    const pending = api.connect(true);
+    assert.equal(connectCalls, 1);
+
+    await api.close();
+    connectDeferred.resolve();
+    await pending;
+
+    assert.equal(streamCalls, 0);
+    assert.equal(api._activeSubscriptions.length, 0);
+  });
+
+  it("waits for closing socket before replacement connect without triggering reconnect and clears state", async () => {
+    const makeMockSocket = () => {
+      const listeners = new Map();
+      const ws = {
+        CLOSED: 3,
+        readyState: 1,
+        onclose: null,
+        addEventListener(type, cb) {
+          if (!listeners.has(type)) listeners.set(type, new Set());
+          listeners.get(type).add(cb);
+        },
+        removeEventListener(type, cb) {
+          listeners.get(type)?.delete(cb);
+        },
+        emitClose() {
+          ws.readyState = 3;
+          ws.onclose?.();
+          const set = listeners.get("close");
+          if (set) {
+            for (const cb of [...set]) {
+              set.delete(cb);
+              cb();
+            }
+          }
+        },
+      };
+      return ws;
+    };
+
+    const api = createTestApi(async () => ({ success: true }));
+    const ws1 = makeMockSocket();
+    const ws2 = makeMockSocket();
+    let activeWs = null;
+    let connectCalls = 0;
+    let reconnectCount = 0;
+    let stoppedCount = 0;
+
+    const conn = {
+      status: "closed",
+      get ws() {
+        return activeWs;
+      },
+      connect: async () => {
+        connectCalls += 1;
+        conn.status = "connected";
+        activeWs = connectCalls === 1 ? ws1 : ws2;
+        const sock = activeWs;
+        sock.onclose = () => {
+          if (conn.status !== "closed") {
+            reconnectCount += 1;
+          }
+        };
+      },
+      close: () => {
+        conn.status = "closed";
+        if (activeWs && activeWs.readyState !== 3) {
+          activeWs.readyState = 2;
+        }
+      },
+    };
+
+    attachConnectStubs(api, {
+      sdk: {
+        connection: conn,
+        account: { uid: "u1", loginWithToken: async () => {} },
+        stream: () => ({
+          stop: () => {
+            stoppedCount += 1;
+          },
+        }),
+      },
+    });
+
+    await api.connect(true);
+    assert.equal(connectCalls, 1);
+    assert.equal(api._activeSubscriptions.length, 5);
+
+    const closePromise = api.close();
+    assert.equal(ws1.readyState, 2);
+    assert.equal(conn.status, "closed");
+    assert.equal(stoppedCount, 5);
+
+    const reconnectPromise = api.connect(true);
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(connectCalls, 1);
+    assert.equal(conn.status, "closed");
+    assert.notEqual(api._closePromise, null);
+    assert.equal(api._closingSocket, ws1);
+
+    ws1.emitClose();
+    await closePromise;
+    await reconnectPromise;
+
+    assert.equal(reconnectCount, 0);
+    assert.equal(connectCalls, 2);
+    assert.equal(api._closePromise, null);
+    assert.equal(api._closingSocket, null);
+    assert.equal(api._activeSubscriptions.length, 5);
+
+    // Synchronous CLOSED edge case
+    const wsSync = makeMockSocket();
+    activeWs = wsSync;
+    conn.close = () => {
+      conn.status = "closed";
+      wsSync.readyState = 3;
+    };
+    await api.close();
+    assert.equal(api._closePromise, null);
+    assert.equal(api._closingSocket, null);
+
+    // Socket without addEventListener edge case
+    activeWs = { CLOSED: 3, readyState: 2 };
+    conn.close = () => {
+      conn.status = "closed";
+    };
+    await api.close();
+    assert.equal(api._closePromise, null);
+    assert.equal(api._closingSocket, null);
   });
 });
