@@ -49,7 +49,9 @@ describe('File Gallery file-type filter', () => {
     getAllFiles = jest.fn(async (isPrivate, typeGroup) => ({
       files: typeGroup === 'image' ? [image] : [image, pdf],
     }));
-    useRCContext.mockReturnValue({ RCInstance: { getAllFiles } });
+    useRCContext.mockReturnValue({
+      RCInstance: { host: 'https://chat.example', rid: 'room-a', getAllFiles },
+    });
     useComponentOverrides.mockReturnValue({ variantOverrides: {} });
     useMessageStore.mockImplementation((selector) => selector({ messages }));
     useChannelStore.mockImplementation((selector) =>
@@ -82,6 +84,39 @@ describe('File Gallery file-type filter', () => {
     expect(getAllFiles).toHaveBeenLastCalledWith(false, '');
     expect(props().searchFiltered).toEqual([pdf, image]);
   });
+
+  test.each([
+    ['https://chat.example', 'room-b', { files: [pdf] }],
+    ['https://other.example', 'room-a', new Error('Files unavailable')],
+  ])(
+    'clears previous files while loading %s / %s',
+    async (host, rid, result) => {
+      await renderGallery();
+      await select('image');
+      expect(props().searchFiltered).toEqual([image]);
+
+      let finish;
+      const loadFiles = jest.fn(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      );
+      useRCContext.mockReturnValue({
+        RCInstance: { host, rid, getAllFiles: loadFiles },
+      });
+      await renderGallery();
+
+      expect(props().searchFiltered).toEqual([]);
+      expect(props().fetching).toBe(true);
+      expect(loadFiles).toHaveBeenCalledWith(false, '');
+
+      // The API returns the error object when a request fails.
+      await act(async () => finish(result));
+      expect(props().fetching).toBe(false);
+      expect(props().searchFiltered).toEqual(result.files || []);
+    }
+  );
 
   test('ignores a pending refresh for the previous filter', async () => {
     let resolveRefresh;
