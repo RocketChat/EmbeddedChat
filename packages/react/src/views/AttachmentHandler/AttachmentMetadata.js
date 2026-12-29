@@ -1,7 +1,66 @@
-import React from 'react';
+import React, { useContext, useState } from 'react';
 import { css } from '@emotion/react';
-import { ActionButton, Box, Tooltip } from '@embeddedchat/ui-elements';
+import PropTypes from 'prop-types';
+import {
+  ActionButton,
+  Box,
+  Tooltip,
+  useToastBarDispatch,
+} from '@embeddedchat/ui-elements';
 import { Markdown } from '../Markdown';
+import RCContext from '../../context/RCInstance';
+import {
+  fetchProtectedMediaResult,
+  getCredentialsFromUser,
+  isProtectedFileUpload,
+  resolveMediaUrl,
+} from '../../hooks/useAuthenticatedMediaUrl';
+
+const showDownloadErrorToast = (dispatchToastMessage, status) => {
+  if (status === 401 || status === 403) {
+    dispatchToastMessage({
+      type: 'error',
+      message:
+        'Access denied. You do not have permission to download this file.',
+    });
+    return;
+  }
+  dispatchToastMessage({
+    type: 'error',
+    message: status
+      ? `Download failed with status ${status}`
+      : 'Error downloading the file. Please try again.',
+  });
+};
+
+const triggerBlobDownload = (blob, filename) => {
+  const downloadUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = downloadUrl;
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(downloadUrl);
+};
+
+const triggerExternalDownload = (url, filename) => {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return false;
+  }
+  const anchor = document.createElement('a');
+  anchor.href = parsed.toString();
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  anchor.download = filename || 'download';
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  return true;
+};
 
 const AttachmentMetadata = ({
   attachment,
@@ -11,21 +70,100 @@ const AttachmentMetadata = ({
   onExpandCollapseClick,
   isExpanded,
 }) => {
-  const handleDownload = async () => {
-    try {
-      const response = await fetch(url);
-      const data = await response.blob();
-      const downloadUrl = URL.createObjectURL(data);
-      const anchor = document.createElement('a');
-      anchor.href = downloadUrl;
-      anchor.download = attachment?.title || 'download';
+  const { RCInstance } = useContext(RCContext);
+  const dispatchToastMessage = useToastBarDispatch();
+  const [isDownloading, setIsDownloading] = useState(false);
 
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(downloadUrl);
+  const handleDownload = async () => {
+    const sourceUrl =
+      attachment?.title_link ||
+      attachment?.image_url ||
+      attachment?.audio_url ||
+      attachment?.video_url ||
+      url;
+
+    if (!sourceUrl || isDownloading) {
+      return;
+    }
+
+    setIsDownloading(true);
+    try {
+      const host = RCInstance?.getHost?.() || '';
+      const resolvedUrl = resolveMediaUrl(sourceUrl, host);
+      const isProtected = isProtectedFileUpload(sourceUrl, host);
+      const currentUser =
+        RCInstance?.auth?.currentUser ||
+        (await RCInstance?.auth?.getCurrentUser?.());
+      const { token, userId } = getCredentialsFromUser(currentUser, RCInstance);
+
+      const filename = attachment?.title || 'download';
+
+      const fetchAndTriggerDownload = async (targetUrl, fetchOptions) => {
+        const response = await fetch(targetUrl, fetchOptions);
+        if (!response.ok) {
+          showDownloadErrorToast(dispatchToastMessage, response.status);
+          return;
+        }
+        const blob = await response.blob();
+        triggerBlobDownload(blob, filename);
+      };
+
+      const fetchExternalOrFallback = async (
+        externalUrl,
+        { allowProtectedFallback = false } = {}
+      ) => {
+        try {
+          await fetchAndTriggerDownload(externalUrl, { redirect: 'error' });
+        } catch (fetchErr) {
+          // If cross-origin storage (e.g. S3/GCS or unprotected /file-upload without CORS)
+          // omits CORS headers, fetch throws TypeError; fall back to opening the validated URL.
+          // Never fall back when explicitly disallowed for unauthenticated protected URLs.
+          if (
+            fetchErr?.name === 'TypeError' &&
+            (allowProtectedFallback ||
+              !isProtectedFileUpload(externalUrl, host))
+          ) {
+            const opened = triggerExternalDownload(externalUrl, filename);
+            if (opened) {
+              return;
+            }
+          }
+          throw fetchErr;
+        }
+      };
+
+      if (isProtected) {
+        try {
+          const result = await fetchProtectedMediaResult({
+            url: resolvedUrl,
+            token,
+            userId,
+          });
+          if (result.kind === 'blob') {
+            triggerBlobDownload(result.blob, filename);
+          } else {
+            await fetchExternalOrFallback(result.url);
+          }
+        } catch (err) {
+          if (err?.name !== 'TypeError' || err?.status) {
+            throw err;
+          }
+          // Network/CORS preflight failure (e.g. Protect Uploaded Files OFF without
+          // Access-Control-Allow-Headers): fall back to unauthenticated download.
+          await fetchExternalOrFallback(resolvedUrl, {
+            allowProtectedFallback: true,
+          });
+        }
+      } else if (/^https?:\/\//i.test(resolvedUrl)) {
+        await fetchExternalOrFallback(resolvedUrl);
+      } else {
+        await fetchAndTriggerDownload(resolvedUrl);
+      }
     } catch (error) {
       console.error('Error downloading the file:', error);
+      showDownloadErrorToast(dispatchToastMessage, error?.status);
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -158,12 +296,22 @@ const AttachmentMetadata = ({
               icon="download"
               size="small"
               onClick={handleDownload}
+              disabled={isDownloading}
             />
           </Tooltip>
         </Box>
       </Box>
     </Box>
   );
+};
+
+AttachmentMetadata.propTypes = {
+  attachment: PropTypes.object,
+  url: PropTypes.string,
+  variantStyles: PropTypes.object,
+  msg: PropTypes.any,
+  onExpandCollapseClick: PropTypes.func,
+  isExpanded: PropTypes.bool,
 };
 
 export default AttachmentMetadata;

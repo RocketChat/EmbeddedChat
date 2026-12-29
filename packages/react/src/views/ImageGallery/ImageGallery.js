@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import PropTypes from 'prop-types';
 import {
   Box,
   ActionButton,
@@ -11,6 +12,27 @@ import {
 import { useRCContext } from '../../context/RCInstance';
 import { Swiper, SwiperSlide } from './Swiper';
 import getImageGalleryStyles from './ImageGallery.styles';
+import useAuthenticatedMediaUrl from '../../hooks/useAuthenticatedMediaUrl';
+
+const getGalleryFileUrl = (file) => {
+  if (file?.path && file.path.startsWith('/file-upload/')) {
+    return file.path;
+  }
+  if (file?._id && file?.name) {
+    return `/file-upload/${file._id}/${encodeURIComponent(file.name)}`;
+  }
+  return file?.path || file?.url || '';
+};
+
+const GalleryImage = ({ url, imageStyle }) => {
+  const mediaUrl = useAuthenticatedMediaUrl(url);
+  return <img src={mediaUrl || undefined} css={imageStyle} />;
+};
+
+GalleryImage.propTypes = {
+  url: PropTypes.string,
+  imageStyle: PropTypes.any,
+};
 
 const ImageGallery = ({ currentFileId, setShowGallery }) => {
   const { theme } = useTheme();
@@ -101,10 +123,13 @@ const ImageGallery = ({ currentFileId, setShowGallery }) => {
               initialSlide={currentFileIndex}
               injectStyles={[styles.swiperInject]}
             >
-              {files.map(({ _id, url }) => (
-                <SwiperSlide key={_id}>
+              {files.map((file) => (
+                <SwiperSlide key={file._id}>
                   <Box css={styles.imageContainer}>
-                    <img src={url} css={styles.image} />
+                    <GalleryImage
+                      url={getGalleryFileUrl(file)}
+                      imageStyle={styles.image}
+                    />
                   </Box>
                 </SwiperSlide>
               ))}
