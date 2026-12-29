@@ -175,4 +175,17 @@ describe('ChatHeader room switching state resets', () => {
 
     expect(useUserStore.getState().canSendMsg).toBe(false);
   });
+
+  test('keeps rendering when the server refuses the details of an archived room', async () => {
+    const archived = { success: false, errorType: 'error-room-archived' };
+    const archivedRoom = createInstance('room-a', {
+      channelInfo: jest.fn(async () => archived),
+      getRoomInfo: jest.fn(async () => archived),
+    });
+
+    await renderHeader(archivedRoom);
+
+    expect(useChannelStore.getState().isChannelArchived).toBe(true);
+    expect(useChannelStore.getState().channelInfo).toEqual({});
+  });
 });
