@@ -55,11 +55,36 @@ const preservesSourceWords = (source, result) => {
   return !sourceWords || words(result).includes(sourceWords);
 };
 
-const cleanResponse = (text) =>
-  text
-    .replace(/^(sure[!,.]?|here('s| is)[^:]*:|of course[!,.]?)\s*/i, '')
-    .replace(/^["'`]|["'`]$/g, '')
-    .trim();
+const CONVERSATIONAL_PREFIX_PATTERN =
+  /^(sure[!,.]?|here('s| is)[^:\n]*:|of course[!,.]?)\s+/i;
+
+const isWrappedIn = (value, delimiter) =>
+  value.length >= 2 &&
+  value.startsWith(delimiter) &&
+  value.endsWith(delimiter) &&
+  !value.slice(1, -1).includes(delimiter);
+
+export const cleanResponse = (text, source = '') => {
+  let result = text.trim();
+  const trimmedSource = source.trim();
+
+  if (!CONVERSATIONAL_PREFIX_PATTERN.test(trimmedSource)) {
+    while (CONVERSATIONAL_PREFIX_PATTERN.test(result)) {
+      result = result.replace(CONVERSATIONAL_PREFIX_PATTERN, '').trim();
+    }
+  }
+
+  ['"', "'", '`'].forEach((delimiter) => {
+    if (
+      isWrappedIn(result, delimiter) &&
+      !isWrappedIn(trimmedSource, delimiter)
+    ) {
+      result = result.slice(1, -1).trim();
+    }
+  });
+
+  return result;
+};
 
 const dispatchInput = (node) =>
   node.dispatchEvent(new Event('input', { bubbles: true }));
@@ -184,7 +209,8 @@ const useAIComposer = ({ aiAdapter, ECOptions, userId, messageRef }) => {
           },
           prompts[actionKey](original)
         );
-        const replacement = response?.text && cleanResponse(response.text);
+        const replacement =
+          response?.text && cleanResponse(response.text, original);
         const isInvalidEmojify =
           actionKey === 'emojify' &&
           replacement &&
