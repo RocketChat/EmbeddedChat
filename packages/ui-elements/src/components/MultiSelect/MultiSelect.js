@@ -35,6 +35,12 @@ const MultiSelect = ({
   }, [value]);
 
   useEffect(() => {
+    if (disabled) {
+      setIsOpen(false);
+    }
+  }, [disabled]);
+
+  useEffect(() => {
     const handleClickOutside = (event) => {
       if (
         isOpen &&
@@ -53,6 +59,9 @@ const MultiSelect = ({
   }, [isOpen]);
 
   const handleSelect = (val) => {
+    if (disabled) {
+      return;
+    }
     const isSelected = internalValue.includes(val);
     if (isSelected) {
       const newValue = internalValue.filter((item) => item !== val);
@@ -95,7 +104,7 @@ const MultiSelect = ({
         <Icon name="chevron-down" />
       </Box>
 
-      {isOpen && (
+      {isOpen && !disabled && (
         <ListBox
           options={options}
           onSelect={handleSelect}
