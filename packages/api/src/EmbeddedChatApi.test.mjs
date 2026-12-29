@@ -338,3 +338,44 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi username suggestion on identity errors (#1489)", () => {
+  const identityError = { errorType: "error-could-not-save-identity" };
+
+  for (const [name, makeError, expected] of [
+    [
+      "a 400 response for a taken username",
+      () => Response.json(identityError, { status: 400 }),
+      "user-1",
+    ],
+    ["an existing parsed error", () => identityError, "user-1"],
+    [
+      "an unrelated 400 response",
+      () => Response.json({ errorType: "other" }, { status: 400 }),
+      undefined,
+    ],
+    [
+      "a non-JSON 400 response",
+      () => new Response("Bad request", { status: 400 }),
+      undefined,
+    ],
+    [
+      "a server failure",
+      () => Response.json(identityError, { status: 503 }),
+      undefined,
+    ],
+  ]) {
+    it(`handles ${name}`, async (context) => {
+      context.mock.method(console, "error", () => {});
+      const api = createTestApi(async () => {
+        throw makeError();
+      });
+      api.updateUserNameThroughSuggestion = async (id) => id;
+
+      assert.equal(
+        await api.updateUserUsername("user-1", "Jane Doe"),
+        expected
+      );
+    });
+  }
+});
