@@ -20,6 +20,7 @@ import { getMessageToolboxStyles } from './Message.styles';
 import SurfaceMenu from '../SurfaceMenu/SurfaceMenu';
 import { Markdown } from '../Markdown';
 import Attachment from '../AttachmentHandler/Attachment';
+import { useTranslation } from '../../i18n';
 
 export const MessageToolbox = ({
   className = '',
@@ -81,6 +82,7 @@ export const MessageToolbox = ({
   const generatedUiAnchor = useRef(null);
   const generatedUiDialogId = useId();
   const { theme } = useTheme();
+  const { t } = useTranslation();
   const styles = getMessageToolboxStyles(theme);
   const surfaceItems =
     configOverrides.optionConfig?.surfaceItems || optionConfig.surfaceItems;
@@ -131,14 +133,14 @@ export const MessageToolbox = ({
   const options = useMemo(
     () => ({
       reply: {
-        label: 'Reply in thread',
+        label: t('Reply_in_thread'),
         id: 'reply',
         onClick: handleOpenThread(message),
         iconName: 'thread',
         visible: !isThreadMessage,
       },
       quote: {
-        label: 'Quote',
+        label: t('Quote'),
         id: 'quote',
         onClick: () => handleQuoteMessage(message),
         iconName: 'quote',
@@ -148,8 +150,8 @@ export const MessageToolbox = ({
         label:
           message.starred &&
           message.starred.find((u) => u._id === authenticatedUserId)
-            ? 'Unstar'
-            : 'Star',
+            ? t('Unstar')
+            : t('Star'),
         id: 'star',
         onClick: () => handleStarMessage(message),
         iconName:
@@ -160,21 +162,21 @@ export const MessageToolbox = ({
         visible: true,
       },
       reaction: {
-        label: 'Add reaction',
+        label: t('Add_Reaction'),
         id: 'reaction',
         onClick: () => setEmojiOpen(true),
         iconName: 'emoji',
         visible: true,
       },
       pin: {
-        label: message.pinned ? 'Unpin' : 'Pin',
+        label: message.pinned ? t('Unpin') : t('Pin'),
         id: 'pin',
         onClick: () => handlePinMessage(message),
         iconName: message.pinned ? 'pin-filled' : 'pin',
         visible: isAllowedToPin,
       },
       edit: {
-        label: 'Edit',
+        label: t('Edit'),
         id: 'edit',
         onClick: () => handleEditMessage(message),
         iconName: 'edit',
@@ -183,21 +185,21 @@ export const MessageToolbox = ({
         ghost: !isEditing,
       },
       copy: {
-        label: 'Copy message',
+        label: t('Copy_message'),
         id: 'copy',
         onClick: () => handleCopyMessage(message),
         iconName: 'copy',
         visible: true,
       },
       link: {
-        label: 'Copy link',
+        label: t('Copy_link'),
         id: 'link',
         onClick: () => handleCopyMessageLink(message),
         iconName: 'link',
         visible: true,
       },
       delete: {
-        label: 'Delete',
+        label: t('Delete'),
         id: 'delete',
         onClick: () => setShowDeleteModal(true),
         iconName: 'trash',
@@ -205,7 +207,7 @@ export const MessageToolbox = ({
         type: 'destructive',
       },
       report: {
-        label: 'Report',
+        label: t('Report'),
         id: 'report',
         onClick: () => handlerReportMessage(message),
         iconName: 'report',
@@ -218,7 +220,7 @@ export const MessageToolbox = ({
           return [
             itemId,
             {
-              label: configuration.title || 'Generated UI',
+              label: configuration.title || t('Generated_UI'),
               id: itemId,
               onClick: () =>
                 setOpenGeneratedUiId((openId) =>
@@ -259,6 +261,7 @@ export const MessageToolbox = ({
       handleCopyMessageLink,
       isAllowedToEditMessage,
       isAllowedToReport,
+      t,
     ]
   );
 
@@ -323,7 +326,7 @@ export const MessageToolbox = ({
             <Menu
               size="small"
               options={menuOptions}
-              tooltip={{ isToolTip: true, position: 'top', text: 'More' }}
+              tooltip={{ isToolTip: true, position: 'top', text: t('More') }}
               useWrapper={false}
               style={{ top: 'auto', bottom: `calc(100% + 2px)` }}
             />
@@ -367,7 +370,7 @@ export const MessageToolbox = ({
                 size="1.25rem"
                 style={{ marginRight: '0.5rem' }}
               />{' '}
-              Delete this message?
+              {t('Delete_this_message')}
             </Modal.Title>
             <Modal.Close onClick={handleOnClose} />
           </Modal.Header>
@@ -408,7 +411,7 @@ export const MessageToolbox = ({
                     }
                     type={message.file.type}
                   />
-                  Your browser does not support the video tag.
+                  {t('Browser_does_not_support_video_tag')}
                 </video>
               ) : message.file.type.startsWith('audio/') ? (
                 <audio controls style={{ maxWidth: '100%' }}>
@@ -420,7 +423,7 @@ export const MessageToolbox = ({
                     }
                     type={message.file.type}
                   />
-                  Your browser does not support the audio element.
+                  {t('Browser_does_not_support_audio_element')}
                 </audio>
               ) : (
                 <Markdown body={message} md={message.md} isReaction={false} />
@@ -443,7 +446,7 @@ export const MessageToolbox = ({
           </Modal.Content>
           <Modal.Footer>
             <Button type="secondary" onClick={handleOnClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="destructive"
@@ -452,7 +455,7 @@ export const MessageToolbox = ({
                 handleOnClose();
               }}
             >
-              Delete message
+              {t('Delete_message')}
             </Button>
           </Modal.Footer>
         </Modal>

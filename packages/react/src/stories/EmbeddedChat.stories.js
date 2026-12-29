@@ -24,3 +24,11 @@ export const Simple = {
     dark: false,
   },
 };
+
+// The message toolbox and its notifications are shown in Spanish.
+export const Spanish = {
+  args: {
+    ...Simple.args,
+    language: 'es',
+  },
+};

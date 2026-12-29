@@ -73,6 +73,8 @@ EmbeddedChat supports various props that are used to customize different aspects
 - `remoteOpt` (boolean): Allows props override remotely using `EmbeddedChat RC App`. Defaults to `false`.
 - `generatedUi` (object | object[]): A versioned Generated UI configuration exported by the Layout Editor.
 - `onGeneratedUiAction` (function): Receives button/input actions from a generated UI configuration.
+- `language` (string): Language of the UI, such as `'es'`. Defaults to `'en'`. See [Translations](#translations).
+- `translations` (object): Adds languages or overrides built-in text, shaped as `{ [language]: { [key]: text } }`.
 
 ## Understanding Prop Functionality
 
@@ -277,6 +279,23 @@ This section of the guide aims to provide a detailed explanation of these props.
   2. **HTTP-Only Cookie**: Store the `ec-token` as an HTTP-only cookie. [This method requires the installation of the EmbeddedChat RC App on the Rocket.Chat server]
 
   For a detailed guide on using each of these authentication methods with the `auth` and `secure` props, refer to the [authentication guide](../docs/authentication.md) file.
+
+- ### Translations
+
+  The `language` prop sets the language of the UI. English (`en`) and Spanish (`es`) are built in. Translation is being rolled out in phases: the message toolbox and its notifications are translated so far, and the rest of the UI stays in English for now.
+
+  Use the `translations` prop to add a language or change built-in text. Text is looked up in this order: your `translations` for the language, the built-in language, then English. A regional code such as `pt-BR` also falls back to `pt`.
+
+  ```jsx
+  const translations = {
+    fr: { Copy_link: 'Copier le lien', Quote: 'Citer' },
+    en: { Copy_link: 'Copy permalink' },
+  };
+
+  <EmbeddedChat language="fr" translations={translations} />;
+  ```
+
+  The available keys are listed in [`en.js`](https://github.com/RocketChat/EmbeddedChat/blob/develop/packages/react/src/i18n/locales/en.js).
 
 ## Development
 

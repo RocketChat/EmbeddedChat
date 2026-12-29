@@ -31,6 +31,7 @@ import { getTokenStorage } from '../lib/auth';
 import { styles } from './EmbeddedChat.styles';
 import GlobalStyles from './GlobalStyles';
 import { overrideECProps } from '../lib/overrideECProps';
+import { TranslationProvider } from '../i18n';
 
 const EmbeddedChat = (props) => {
   const [remoteOverrides, setRemoteOverrides] = useState({});
@@ -69,6 +70,8 @@ const EmbeddedChat = (props) => {
     tokenStorageKey = null,
     generatedUi = null,
     onGeneratedUiAction = null,
+    language = 'en',
+    translations,
   } = config;
 
   const auth = useMemo(
@@ -333,39 +336,41 @@ const EmbeddedChat = (props) => {
   if (!isSynced) return null;
 
   return (
-    <ThemeProvider theme={resolvedTheme} mode={dark ? 'dark' : 'light'}>
-      <RCInstanceProvider value={RCContextValue}>
-        <Box
-          css={[
-            styles.embeddedchat(resolvedTheme, dark),
-            css`
-              width: ${width};
-              height: ${height};
-              position: relative;
-            `,
-            fullScreen && styles.fullscreen,
-          ]}
-          className={`ec-embedded-chat ${className} ${classNames}`}
-          style={{ ...style, ...styleOverrides }}
-        >
-          <GlobalStyles />
-          <ToastBarProvider position={toastBarPosition}>
-            {hideHeader ? null : (
-              <ChatHeader
-                isClosable={isClosable}
-                setClosableState={setClosableState}
-                fullScreen={fullScreen}
-                setFullScreen={setFullScreen}
-              />
-            )}
+    <TranslationProvider language={language} translations={translations}>
+      <ThemeProvider theme={resolvedTheme} mode={dark ? 'dark' : 'light'}>
+        <RCInstanceProvider value={RCContextValue}>
+          <Box
+            css={[
+              styles.embeddedchat(resolvedTheme, dark),
+              css`
+                width: ${width};
+                height: ${height};
+                position: relative;
+              `,
+              fullScreen && styles.fullscreen,
+            ]}
+            className={`ec-embedded-chat ${className} ${classNames}`}
+            style={{ ...style, ...styleOverrides }}
+          >
+            <GlobalStyles />
+            <ToastBarProvider position={toastBarPosition}>
+              {hideHeader ? null : (
+                <ChatHeader
+                  isClosable={isClosable}
+                  setClosableState={setClosableState}
+                  fullScreen={fullScreen}
+                  setFullScreen={setFullScreen}
+                />
+              )}
 
-            <ChatLayout />
+              <ChatLayout />
 
-            <div id="overlay-items" />
-          </ToastBarProvider>
-        </Box>
-      </RCInstanceProvider>
-    </ThemeProvider>
+              <div id="overlay-items" />
+            </ToastBarProvider>
+          </Box>
+        </RCInstanceProvider>
+      </ThemeProvider>
+    </TranslationProvider>
   );
 };
 
@@ -409,6 +414,8 @@ EmbeddedChat.propTypes = {
     PropTypes.arrayOf(PropTypes.object),
   ]),
   onGeneratedUiAction: PropTypes.func,
+  language: PropTypes.string,
+  translations: PropTypes.objectOf(PropTypes.objectOf(PropTypes.string)),
 };
 
 export default memo(EmbeddedChat);
