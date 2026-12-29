@@ -25,7 +25,19 @@ const getBaseURI = () => {
   return document.URL;
 };
 
-const isExternal = (href) => href.indexOf(getBaseURI()) !== 0;
+const isExternal = (href) => {
+  try {
+    const base = new URL(getBaseURI());
+    const url = new URL(href, base);
+
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.origin !== base.origin
+    );
+  } catch {
+    return false;
+  }
+};
 
 const LinkSpan = ({ href, label }) => {
   const { theme } = useTheme();
