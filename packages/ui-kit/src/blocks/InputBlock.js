@@ -18,6 +18,10 @@ const InputBlock = ({ className, block, surfaceRenderer, context }) => {
   );
 
   const [{ error }] = useUiKitState(inputElement, context);
+  const hint =
+    typeof block.hint === 'string'
+      ? { type: 'plain_text', text: block.hint }
+      : block.hint;
 
   return (
     <Box
@@ -37,7 +41,11 @@ const InputBlock = ({ className, block, surfaceRenderer, context }) => {
         {surfaceRenderer.renderInputBlockElement(inputElement, 0)}
       </Box>
       {error && <Box style={{ color: colors.destructive }}>{error}</Box>}
-      {block.hint && <Box style={{ color: colors.info }}>{block.hint}</Box>}
+      {hint?.text && (
+        <Box style={{ color: colors.info }}>
+          {surfaceRenderer.renderTextObject(hint, 0, UiKit.BlockContext.NONE)}
+        </Box>
+      )}
     </Box>
   );
 };
