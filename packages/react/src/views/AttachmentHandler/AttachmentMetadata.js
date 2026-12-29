@@ -2,6 +2,7 @@ import React from 'react';
 import { css } from '@emotion/react';
 import { ActionButton, Box, Tooltip } from '@embeddedchat/ui-elements';
 import { Markdown } from '../Markdown';
+import truncateAttachmentTitle from './truncateAttachmentTitle';
 
 const AttachmentMetadata = ({
   attachment,
@@ -113,9 +114,7 @@ const AttachmentMetadata = ({
                 opacity: 0.7;
               `}
             >
-              {attachment?.title?.length > 22
-                ? `${attachment.title.substring(0, 22)}...`
-                : attachment?.title}
+              {truncateAttachmentTitle(attachment?.title)}
             </p>
           </Tooltip>
           {fileSize && (
