@@ -1,14 +1,12 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import PlainSpan from '../elements/PlainSpan';
+import InlineElements from '../elements/InlineElements';
 
 const HeadingBlock = ({ contents, level = 1 }) => {
   const HeadingTag = `h${level}`;
   return (
     <HeadingTag>
-      {contents.map((content, index) => (
-        <PlainSpan key={index} contents={content.value} />
-      ))}
+      <InlineElements contents={contents} />
     </HeadingTag>
   );
 };
