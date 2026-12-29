@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ApiError } from "@embeddedchat/auth";
 import { EmbeddedChatApi } from "./index.ts";
 
 function createTestApi(mockRest) {
@@ -336,5 +337,75 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     secondConnect.resolve();
     await p2;
     assert.ok(streams.length > 0);
+  });
+});
+
+describe("EmbeddedChatApi.login 401 handling", () => {
+  it("returns parsed JSON error on 401 JSON responses", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    api.auth = {
+      loginWithPassword: async () => {
+        throw new ApiError(
+          new Response(JSON.stringify({ error: "totp-required" }), {
+            status: 401,
+            statusText: "Unauthorized",
+            headers: { "Content-Type": "application/json" },
+          }),
+          "Failed Api Request for /api/v1/login"
+        );
+      },
+    };
+
+    const result = await api.login("alice", "wrong");
+    assert.deepEqual(result, { error: "totp-required" });
+  });
+
+  it("falls back to statusText or Unauthorized on non-JSON 401 responses", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    api.auth = {
+      loginWithPassword: async () => {
+        throw new ApiError(
+          new Response("<html>401 Unauthorized</html>", {
+            status: 401,
+            statusText: "Unauthorized",
+            headers: { "Content-Type": "text/html" },
+          }),
+          "Failed Api Request for /api/v1/login"
+        );
+      },
+    };
+
+    const result = await api.login("alice", "wrong");
+    assert.deepEqual(result, { error: "Unauthorized" });
+  });
+
+  it("falls back to Unauthorized on empty 401 responses without statusText", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    api.auth = {
+      loginWithPassword: async () => {
+        throw new ApiError(
+          new Response("", { status: 401, statusText: "" }),
+          "Failed Api Request for /api/v1/login"
+        );
+      },
+    };
+
+    const result = await api.login("alice", "wrong");
+    assert.deepEqual(result, { error: "Unauthorized" });
+  });
+
+  it("rethrows non-401 errors", async () => {
+    const api = createTestApi(async () => ({ success: true }));
+    const serverError = new ApiError(
+      new Response("Internal Server Error", { status: 500 }),
+      "Failed Api Request for /api/v1/login"
+    );
+    api.auth = {
+      loginWithPassword: async () => {
+        throw serverError;
+      },
+    };
+
+    await assert.rejects(() => api.login("alice", "secret"), serverError);
   });
 });
