@@ -120,4 +120,134 @@ describe('Search Messages request ordering', () => {
     await act(async () => pending.broken(new Error('Network error')));
     expect(props().searchFiltered).toEqual([]);
   });
+
+  test('clears room A results immediately when switching to room B and shows room B results after delayed response', async () => {
+    const roomAMsg = { _id: 'a1', msg: 'alpha from A' };
+    const roomBMsg = { _id: 'b1', msg: 'alpha from B' };
+
+    await search('alpha');
+    await act(async () => jest.advanceTimersByTime(500));
+    await act(async () => pending.alpha({ messages: [roomAMsg] }));
+    expect(props().searchFiltered).toEqual([roomAMsg]);
+
+    const pendingB = {};
+    const getSearchMessagesB = jest.fn(
+      (text) =>
+        new Promise((resolve) => {
+          pendingB[text] = resolve;
+        })
+    );
+
+    MessageAggregator.mockClear();
+
+    await act(async () =>
+      root.render(
+        <RCInstanceProvider
+          value={{ RCInstance: { getSearchMessages: getSearchMessagesB } }}
+        >
+          <SearchMessages />
+        </RCInstanceProvider>
+      )
+    );
+    expect(
+      MessageAggregator.mock.calls.map(
+        ([callProps]) => callProps.searchFiltered
+      )
+    ).toEqual([[]]);
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessagesB).toHaveBeenCalledWith('alpha');
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => pendingB.alpha({ messages: [roomBMsg] }));
+    expect(props().searchFiltered).toEqual([roomBMsg]);
+  });
+
+  test('ignores a stale in-flight response from room A after switching to room B', async () => {
+    const roomAMsg = { _id: 'a1', msg: 'alpha from A' };
+    const roomBMsg = { _id: 'b1', msg: 'alpha from B' };
+
+    await search('alpha');
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessages).toHaveBeenCalledWith('alpha');
+
+    const pendingB = {};
+    const getSearchMessagesB = jest.fn(
+      (text) =>
+        new Promise((resolve) => {
+          pendingB[text] = resolve;
+        })
+    );
+
+    MessageAggregator.mockClear();
+
+    await act(async () =>
+      root.render(
+        <RCInstanceProvider
+          value={{ RCInstance: { getSearchMessages: getSearchMessagesB } }}
+        >
+          <SearchMessages />
+        </RCInstanceProvider>
+      )
+    );
+    expect(
+      MessageAggregator.mock.calls.map(
+        ([callProps]) => callProps.searchFiltered
+      )
+    ).toEqual([[]]);
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => jest.advanceTimersByTime(500));
+    await act(async () => pendingB.alpha({ messages: [roomBMsg] }));
+    expect(props().searchFiltered).toEqual([roomBMsg]);
+
+    await act(async () => pending.alpha({ messages: [roomAMsg] }));
+    expect(props().searchFiltered).toEqual([roomBMsg]);
+  });
+
+  test('ignores a stale room A response arriving during room B debounce', async () => {
+    const roomAMsg = { _id: 'a1', msg: 'alpha from A' };
+    const roomBMsg = { _id: 'b1', msg: 'alpha from B' };
+
+    await search('alpha');
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessages).toHaveBeenCalledWith('alpha');
+
+    const pendingB = {};
+    const getSearchMessagesB = jest.fn(
+      (text) =>
+        new Promise((resolve) => {
+          pendingB[text] = resolve;
+        })
+    );
+
+    MessageAggregator.mockClear();
+
+    await act(async () =>
+      root.render(
+        <RCInstanceProvider
+          value={{ RCInstance: { getSearchMessages: getSearchMessagesB } }}
+        >
+          <SearchMessages />
+        </RCInstanceProvider>
+      )
+    );
+    expect(
+      MessageAggregator.mock.calls.map(
+        ([callProps]) => callProps.searchFiltered
+      )
+    ).toEqual([[]]);
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => pending.alpha({ messages: [roomAMsg] }));
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => jest.advanceTimersByTime(500));
+    expect(getSearchMessagesB).toHaveBeenCalledWith('alpha');
+    expect(props().searchFiltered).toEqual([]);
+
+    await act(async () => pendingB.alpha({ messages: [roomBMsg] }));
+    expect(props().searchFiltered).toEqual([roomBMsg]);
+  });
 });
