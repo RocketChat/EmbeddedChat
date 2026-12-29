@@ -19,6 +19,8 @@ export default class EmbeddedChatApi {
   typingUsers: string[];
   auth: RocketChatAuth;
   private _connectPromise: Promise<void> | null = null;
+  private _closePromise: Promise<void> | null = null;
+  private _closingSocket: WebSocket | null = null;
   private _connectionGeneration = 0;
   private _activeSubscriptions: { stop: () => void }[] = [];
   private _authListener: ((user: any) => void) | null = null;
@@ -285,9 +287,13 @@ export default class EmbeddedChatApi {
   private async _doConnect(generation: number, isChannelPrivate?: boolean) {
     const isStale = () => generation !== this._connectionGeneration;
     try {
-      this._activeSubscriptions.forEach((sub) => sub.stop());
-      this._activeSubscriptions = [];
-      this.sdk.connection.close();
+      this._closeConnection();
+      if (this._closePromise) {
+        await this._closePromise;
+        if (isStale()) {
+          return;
+        }
+      }
       await this.sdk.connection.connect();
       if (isStale()) {
         return;
@@ -395,9 +401,11 @@ export default class EmbeddedChatApi {
         this._activeSubscriptions.push(notifyUserUiSub);
       }
     } catch (err) {
-      if (!isStale()) {
-        this.close();
+      if (isStale()) {
+        return;
       }
+      this.close();
+      throw err;
     }
   }
 
@@ -580,12 +588,60 @@ export default class EmbeddedChatApi {
     }
   }
 
+  private _closeConnection(): Promise<void> | null {
+    this._activeSubscriptions.forEach((sub) => sub.stop());
+    this._activeSubscriptions = [];
+
+    const conn = this.sdk.connection as any;
+    const ws: WebSocket | undefined = conn?.ws;
+    conn?.close();
+
+    const closedState = ws?.CLOSED ?? 3;
+    if (
+      ws &&
+      ws.readyState !== closedState &&
+      typeof ws.addEventListener === "function"
+    ) {
+      if (this._closingSocket !== ws || !this._closePromise) {
+        let finished = false;
+        const closePromise = new Promise<void>((resolve) => {
+          const finish = () => {
+            finished = true;
+            if (this._closePromise === closePromise) {
+              this._closePromise = null;
+              this._closingSocket = null;
+            }
+            resolve();
+          };
+          ws.addEventListener("close", finish, { once: true });
+          if (ws.readyState === closedState) {
+            ws.removeEventListener?.("close", finish);
+            finish();
+          }
+        });
+        if (!finished) {
+          this._closingSocket = ws;
+          this._closePromise = closePromise;
+        }
+        return closePromise;
+      }
+      return this._closePromise;
+    }
+
+    if (this._closingSocket === ws) {
+      this._closePromise = null;
+      this._closingSocket = null;
+    }
+    return null;
+  }
+
   async close() {
     this._connectionGeneration += 1;
     this._connectPromise = null;
-    this._activeSubscriptions.forEach((sub) => sub.stop());
-    this._activeSubscriptions = [];
-    this.sdk.connection.close();
+    const closePromise = this._closeConnection();
+    if (closePromise) {
+      return closePromise;
+    }
   }
 
   async getMessages(
