@@ -27,5 +27,6 @@ export async function tokenRequestHandler(
       `Session cookie ${method} failed (HTTP ${response.status}).`
     );
   }
-  return response.json();
+  const text = await response.text();
+  return text.trim().length ? JSON.parse(text) : null;
 }

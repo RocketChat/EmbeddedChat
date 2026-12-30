@@ -7,6 +7,10 @@ const handleSecureLogin = async (
   action: string,
   token?: string
 ) => {
+  if (typeof window === "undefined") {
+    throw new Error("handleSecureLogin can only be called in browser");
+  }
+
   const appInfo = await getRCAppInfo(config.api.baseUrl);
 
   if (!appInfo) {
@@ -14,10 +18,13 @@ const handleSecureLogin = async (
   }
 
   const rcAppBaseUrl = getRCAppBaseURL(config.api.baseUrl);
-  const { allowedOrigins } = appInfo.config;
+  const allowedOrigins = appInfo.config?.allowedOrigins;
   const currentOrigin = window.location.origin;
 
-  if (!allowedOrigins.includes(currentOrigin)) {
+  if (
+    !Array.isArray(allowedOrigins) ||
+    !allowedOrigins.includes(currentOrigin)
+  ) {
     throw new Error(
       "Origin configuration error. Please ensure the EmbeddedChatApp is correctly configured on the Rocket.Chat server."
     );

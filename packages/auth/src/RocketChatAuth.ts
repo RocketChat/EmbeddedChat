@@ -283,9 +283,14 @@ class RocketChatAuth {
   }
 
   async save() {
-    await this.updateSession(async () => {
+    await this.updateSession(async (version) => {
+      if (version !== this.logoutVersion || !this.currentUser?.authToken) {
+        return;
+      }
       await this.saveToken(this.currentUser.authToken);
-      this.notifyAuthListeners();
+      if (version === this.logoutVersion) {
+        this.notifyAuthListeners();
+      }
     });
   }
 
@@ -331,7 +336,10 @@ class RocketChatAuth {
     this.logoutVersion++;
     await this.updateSession(async () => {
       const sessions = this.pendingRevocations;
-      if (this.currentUser) {
+      if (
+        this.currentUser?.authToken &&
+        typeof this.currentUser.userId === "string"
+      ) {
         sessions.set(this.currentUser.authToken, this.currentUser.userId);
       }
       try {
