@@ -25,6 +25,7 @@ import {
   useAiStore,
 } from '../../store';
 import MessageList from '../MessageList';
+import ReadMarker from './ReadMarker';
 import TotpModal from '../TotpModal/TwoFactorTotpModal';
 import { useRCAuth } from '../../hooks/useRCAuth';
 import LoginForm from '../LoginForm/LoginForm';
@@ -432,6 +433,7 @@ const ChatBody = ({
             onDismissCatchUp={dismissCatchUp}
           />
         )}
+        {!isLoginIn && !isThreadOpen && <ReadMarker />}
 
         <TotpModal handleLogin={handleLogin} />
         <LoginForm />

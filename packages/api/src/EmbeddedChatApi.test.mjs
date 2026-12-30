@@ -40,6 +40,21 @@ function attachConnectStubs(api, overrides = {}) {
   api.onRoomUpdateCallbacks = [];
 }
 
+describe("EmbeddedChatApi markRoomAsRead", () => {
+  it("marks the current room as read", async () => {
+    const calls = [];
+    const api = createTestApi(async (...args) => {
+      calls.push(args);
+      return { success: true };
+    });
+
+    assert.deepEqual(await api.markRoomAsRead(), { success: true });
+    assert.deepEqual(calls, [
+      ["/v1/subscriptions.read", "POST", { rid: "room-123" }],
+    ]);
+  });
+});
+
 describe("EmbeddedChatApi channel routing (#1031)", () => {
   it("routes public channels (false) to channels.* endpoints", async () => {
     const calls = [];

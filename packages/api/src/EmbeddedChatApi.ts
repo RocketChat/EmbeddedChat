@@ -719,6 +719,17 @@ export default class EmbeddedChatApi {
     }
   }
 
+  async markRoomAsRead(): Promise<any> {
+    try {
+      return await this._restRequest("/v1/subscriptions.read", "POST", {
+        rid: this.rid,
+      });
+    } catch (err: any) {
+      console.error(err instanceof Error ? err.message : err);
+      return err;
+    }
+  }
+
   async deleteMessage(msgId: string): Promise<any> {
     try {
       return await this._restRequest("/v1/chat.delete", "POST", {
