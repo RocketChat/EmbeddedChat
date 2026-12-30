@@ -7,6 +7,9 @@ import {
   ApiError,
 } from "@embeddedchat/auth";
 
+// Same expiry Rocket.Chat's web client uses for received user activity.
+const TYPING_TIMEOUT = 15000;
+
 export default class EmbeddedChatApi {
   host: string;
   rid: string;
@@ -21,6 +24,7 @@ export default class EmbeddedChatApi {
   private _connectPromise: Promise<void> | null = null;
   private _connectionGeneration = 0;
   private _activeSubscriptions: { stop: () => void }[] = [];
+  private _typingTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
   private _authListener: ((user: any) => void) | null = null;
 
   constructor(
@@ -340,6 +344,10 @@ export default class EmbeddedChatApi {
         (...args: any[]) => {
           const typingUser = args[0];
           const activities = args[1];
+          // Thread activity carries { tmid } and belongs to the thread, not the main room.
+          if (args[2]?.tmid) {
+            return;
+          }
           if (Array.isArray(activities)) {
             const isTyping = activities.includes("user-typing");
             this.handleTypingEvent({ typingUser, isTyping });
@@ -485,6 +493,18 @@ export default class EmbeddedChatApi {
     typingUser: string;
     isTyping: boolean;
   }) {
+    clearTimeout(this._typingTimeouts.get(typingUser));
+    this._typingTimeouts.delete(typingUser);
+    if (isTyping) {
+      // Expire the entry if no new frame arrives, e.g. the typist disconnected.
+      this._typingTimeouts.set(
+        typingUser,
+        setTimeout(
+          () => this.handleTypingEvent({ typingUser, isTyping: false }),
+          TYPING_TIMEOUT
+        )
+      );
+    }
     // move user to front if typing else remove it.
     const idx = this.typingUsers.indexOf(typingUser);
     if (idx !== -1) {
@@ -585,6 +605,12 @@ export default class EmbeddedChatApi {
     this._connectPromise = null;
     this._activeSubscriptions.forEach((sub) => sub.stop());
     this._activeSubscriptions = [];
+    this._typingTimeouts.forEach((timeout) => clearTimeout(timeout));
+    this._typingTimeouts.clear();
+    if (this.typingUsers.length) {
+      this.typingUsers = [];
+      this.onTypingStatusCallbacks.forEach((callback) => callback([]));
+    }
     this.sdk.connection.close();
   }
 
@@ -684,13 +710,14 @@ export default class EmbeddedChatApi {
     }
   }
 
-  async sendTypingStatus(username: string, typing: boolean) {
+  async sendTypingStatus(username: string, typing: boolean, tmid?: string) {
     try {
       await this.sdk.call(
         "stream-notify-room",
         `${this.rid}/user-activity`,
         username,
-        typing ? ["user-typing"] : []
+        typing ? ["user-typing"] : [],
+        ...(tmid ? [{ tmid }] : [])
       );
     } catch (err) {
       // DDP typing indicator fails when connection is temporarily down — expected, safe to ignore

@@ -1,4 +1,4 @@
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { EmbeddedChatApi } from "./index.ts";
 
@@ -38,6 +38,8 @@ function attachConnectStubs(api, overrides = {}) {
   api.onMessageDeleteCallbacks = [];
   api.onTypingStatusCallbacks = [];
   api.onRoomUpdateCallbacks = [];
+  api.typingUsers = [];
+  api._typingTimeouts = new Map();
 }
 
 describe("EmbeddedChatApi channel routing (#1031)", () => {
@@ -336,5 +338,97 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     secondConnect.resolve();
     await p2;
     assert.ok(streams.length > 0);
+  });
+});
+
+describe("EmbeddedChatApi typing indicator (#1582)", () => {
+  beforeEach(() => mock.timers.enable({ apis: ["setTimeout"] }));
+  afterEach(() => mock.timers.reset());
+
+  async function connectWithActivityHandler() {
+    let handler;
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        stream: (name, [key], cb) => {
+          if (key === "room-123/user-activity") handler = cb;
+          return { stop: () => {} };
+        },
+      },
+    });
+    await api.connect(false);
+    const updates = [];
+    api.addTypingStatusListener((users) => updates.push(users));
+    return { api, handler, updates };
+  }
+
+  it("ignores thread typing frames for the main room", async () => {
+    const { api, handler } = await connectWithActivityHandler();
+    handler("alice", ["user-typing"], { tmid: "thread-1" });
+    assert.deepEqual(api.typingUsers, []);
+    handler("bob", ["user-typing"], {});
+    assert.deepEqual(api.typingUsers, ["bob"]);
+  });
+
+  it("expires a typing user after 15s without a new frame", async () => {
+    const { api, handler, updates } = await connectWithActivityHandler();
+    handler("alice", ["user-typing"]);
+    handler("bob", true);
+    mock.timers.tick(14999);
+    assert.deepEqual(api.typingUsers, ["bob", "alice"]);
+    mock.timers.tick(1);
+    assert.deepEqual(api.typingUsers, []);
+    assert.deepEqual(updates.at(-1), []);
+  });
+
+  it("re-arms the expiry on each typing frame", async () => {
+    const { api, handler } = await connectWithActivityHandler();
+    handler("alice", ["user-typing"]);
+    mock.timers.tick(10000);
+    handler("alice", ["user-typing"]);
+    mock.timers.tick(10000);
+    assert.deepEqual(api.typingUsers, ["alice"]);
+    mock.timers.tick(5000);
+    assert.deepEqual(api.typingUsers, []);
+  });
+
+  it("clears the user and the pending expiry on a stop frame", async () => {
+    const { api, handler, updates } = await connectWithActivityHandler();
+    handler("alice", ["user-typing"]);
+    handler("alice", []);
+    assert.deepEqual(api.typingUsers, []);
+    assert.equal(api._typingTimeouts.size, 0);
+    const count = updates.length;
+    mock.timers.tick(15000);
+    assert.equal(updates.length, count);
+  });
+
+  it("clears typing users and pending timers on close", async () => {
+    const { api, handler, updates } = await connectWithActivityHandler();
+    handler("alice", ["user-typing"]);
+    await api.close();
+    assert.deepEqual(api.typingUsers, []);
+    assert.equal(api._typingTimeouts.size, 0);
+    const count = updates.length;
+    mock.timers.tick(15000);
+    assert.equal(updates.length, count);
+  });
+
+  it("sends the thread id with sendTypingStatus when given", async () => {
+    const calls = [];
+    const api = createTestApi(async () => ({ success: true }));
+    api.sdk = { call: async (...args) => calls.push(args) };
+    await api.sendTypingStatus("me", true, "thread-1");
+    await api.sendTypingStatus("me", false);
+    assert.deepEqual(calls, [
+      [
+        "stream-notify-room",
+        "room-123/user-activity",
+        "me",
+        ["user-typing"],
+        { tmid: "thread-1" },
+      ],
+      ["stream-notify-room", "room-123/user-activity", "me", []],
+    ]);
   });
 });

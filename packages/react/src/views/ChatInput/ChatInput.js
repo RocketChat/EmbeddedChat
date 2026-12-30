@@ -343,6 +343,8 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     }
   };
 
+  const typingTmid = ECOptions.enableThreads ? threadId : undefined;
+
   const sendTypingStart = () => {
     if (typingRef.current && messageRef.current.value?.length) {
       return;
@@ -352,17 +354,17 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
       timerRef.current = setTimeout(() => {
         typingRef.current = false;
       }, [15000]);
-      RCInstance.sendTypingStatus(username, true).catch(() => {});
+      RCInstance.sendTypingStatus(username, true, typingTmid).catch(() => {});
     } else {
       clearTimeout(timerRef.current);
       typingRef.current = false;
-      RCInstance.sendTypingStatus(username, false).catch(() => {});
+      RCInstance.sendTypingStatus(username, false, typingTmid).catch(() => {});
     }
   };
 
   const sendTypingStop = () => {
     typingRef.current = false;
-    RCInstance.sendTypingStatus(username, false).catch(() => {});
+    RCInstance.sendTypingStatus(username, false, typingTmid).catch(() => {});
   };
 
   const handleSendNewMessage = async (message) => {
