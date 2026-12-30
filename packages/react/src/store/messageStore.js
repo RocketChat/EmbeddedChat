@@ -50,40 +50,51 @@ const useMessageStore = create((set, get) => ({
   removeMessage: (messageId) => {
     const threadMessage = get().threadMessages.find((m) => m._id === messageId);
     const message = get().messages.find((m) => m._id === messageId);
-    if (threadMessage) {
-      return set((state) => ({
-        deletedMessage: threadMessage,
-        threadMessages: cloneArray(state.threadMessages).filter(
-          (m) => m._id !== messageId
-        ),
-      }));
+    if (!threadMessage && !message) {
+      return;
     }
-    if (message) {
-      return set((state) => ({
-        deletedMessage: message,
-        messages: cloneArray(state.messages).filter((m) => m._id !== messageId),
-      }));
-    }
+    set((state) => ({
+      deletedMessage: threadMessage || message,
+      ...(threadMessage
+        ? {
+            threadMessages: cloneArray(state.threadMessages).filter(
+              (m) => m._id !== messageId
+            ),
+          }
+        : {}),
+      ...(message
+        ? {
+            messages: cloneArray(state.messages).filter(
+              (m) => m._id !== messageId
+            ),
+          }
+        : {}),
+    }));
   },
   replaceMessage: (oldMessageId, newMessage) => {
     const threadMessage = get().threadMessages.find(
       (m) => m._id === oldMessageId
     );
     const message = get().messages.find((m) => m._id === oldMessageId);
-    if (threadMessage) {
-      return set((state) => ({
-        threadMessages: cloneArray(state.threadMessages).map((m) =>
-          m._id === oldMessageId ? newMessage : m
-        ),
-      }));
+    if (!threadMessage && !message) {
+      return;
     }
-    if (message) {
-      return set((state) => ({
-        messages: cloneArray(state.messages).map((m) =>
-          m._id === oldMessageId ? newMessage : m
-        ),
-      }));
-    }
+    set((state) => ({
+      ...(threadMessage
+        ? {
+            threadMessages: cloneArray(state.threadMessages).map((m) =>
+              m._id === oldMessageId ? newMessage : m
+            ),
+          }
+        : {}),
+      ...(message
+        ? {
+            messages: cloneArray(state.messages).map((m) =>
+              m._id === oldMessageId ? newMessage : m
+            ),
+          }
+        : {}),
+    }));
   },
   setEditMessage: (editMessage) => set(() => ({ editMessage })),
   setMessagesOffset: (newOffset) => set(() => ({ messagesOffset: newOffset })),
@@ -99,7 +110,11 @@ const useMessageStore = create((set, get) => ({
     }),
   removeQuoteMessage: (quoteMessage) =>
     set((state) => ({
-      quoteMessage: state.quoteMessage.filter((i) => i !== quoteMessage),
+      quoteMessage: state.quoteMessage.filter((i) =>
+        quoteMessage?._id != null
+          ? i._id !== quoteMessage._id
+          : i !== quoteMessage
+      ),
     })),
 
   clearQuoteMessages: () => set({ quoteMessage: [] }),
