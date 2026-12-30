@@ -1,3 +1,4 @@
+/* eslint-env es2020, jest */
 import { insertMessage, upsertMessage } from './messageListHelpers';
 
 describe('messageListHelpers', () => {
