@@ -4,9 +4,15 @@ import { hasElement } from './hasElement';
 import { hasElements } from './hasElements';
 
 const isActionableElement = (element) =>
-  'actionId' in element && typeof element.actionId === 'string';
+  Boolean(element) &&
+  typeof element === 'object' &&
+  'actionId' in element &&
+  typeof element.actionId === 'string';
 
 const reduceInitialValuesFromLayoutBlock = (state, block) => {
+  if (!block || typeof block !== 'object') {
+    return state;
+  }
   if (block.accessory && isActionableElement(block.accessory)) {
     state[block.accessory.actionId] = {
       value: getInitialValue(block.accessory),
