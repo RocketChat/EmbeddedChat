@@ -77,20 +77,36 @@ export class OpenAIAdapter extends BaseAIAdapter {
     return { text };
   }
 
-  private buildResponseFormat(model: string): Record<string, unknown> {
-    const strictCapableModels = [
-      "gpt-4o",
-      "gpt-4o-mini",
-      "gpt-4-turbo",
-      "gpt-4",
-      "gpt-3.5-turbo",
-    ];
+  // Direct json_schema strict mode requires gpt-4o (>= 2024-08-06),
+  // gpt-4o-mini (>= 2024-07-18), or gpt-4.1+ / gpt-5*; legacy gpt-4 /
+  // gpt-3.5-turbo and custom OpenAI-compatible models fall back to json_object.
+  private supportsStrictJsonSchema(model: string): boolean {
+    const normalized = model
+      .trim()
+      .toLowerCase()
+      .replace(/^openai\//, "");
 
-    if (
-      !strictCapableModels.some((candidate) =>
-        model.toLowerCase().includes(candidate)
-      )
-    ) {
+    if (normalized === "gpt-4o") return true;
+    const gpt4oDateMatch = normalized.match(/^gpt-4o-(\d{4}-\d{2}-\d{2})$/);
+    if (gpt4oDateMatch) {
+      return gpt4oDateMatch[1] >= "2024-08-06";
+    }
+
+    if (normalized === "gpt-4o-mini") return true;
+    const gpt4oMiniDateMatch = normalized.match(
+      /^gpt-4o-mini-(\d{4}-\d{2}-\d{2})$/
+    );
+    if (gpt4oMiniDateMatch) {
+      return gpt4oMiniDateMatch[1] >= "2024-07-18";
+    }
+
+    return /^gpt-(?:4\.[15]|5(?:\.\d+)?)(?:-(?:mini|nano|preview|chat-latest|\d{4}-\d{2}-\d{2}))*$/.test(
+      normalized
+    );
+  }
+
+  private buildResponseFormat(model: string): Record<string, unknown> {
+    if (!this.supportsStrictJsonSchema(model)) {
       return { type: "json_object" };
     }
 
