@@ -285,8 +285,12 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
         0,
         selectionStart
       )}\n${value.substring(selectionEnd)}`;
-      messageRef.current.selectionStart = messageRef.current.selectionEnd;
-      messageRef.current.selectionEnd = selectionStart + 1;
+      // Setting value moves the caret, so place it after the new line using
+      // the position read above
+      messageRef.current.setSelectionRange(
+        selectionStart + 1,
+        selectionStart + 1
+      );
     }
 
     e.target.style.height = 'auto';

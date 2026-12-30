@@ -195,6 +195,12 @@ export const installContentEditableApi = (element) => {
       get: () => composerText(element),
       set: (value) => {
         element.textContent = value;
+        // A trailing newline has no line box of its own, so the caret would
+        // stay on the previous line. A <br> gives it one; the getter ignores
+        // it, so the value is unchanged.
+        if (value.endsWith('\n')) {
+          element.appendChild(document.createElement('br'));
+        }
       },
     },
     selectionStart: {
