@@ -32,15 +32,14 @@ const useSearchMentionUser = (
       }
 
       if (startReadMentionUser) {
-        if (lastChar === ' ') {
+        const mentionStart = message.lastIndexOf('@');
+        if (mentionStart === -1 || mentionStart < message.lastIndexOf(' ')) {
           setStartReadMentionUser(false);
           setFilteredMembers([]);
           setMentionIndex(-1);
           setShowMembersList(false);
         } else {
-          const query = message
-            .substring(message.lastIndexOf('@') + 1)
-            .toLowerCase();
+          const query = message.substring(mentionStart + 1).toLowerCase();
           const filteredMentionMembers = members.filter(
             (member) =>
               member.name.toLowerCase().includes(query) ||
