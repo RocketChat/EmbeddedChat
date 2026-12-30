@@ -638,12 +638,22 @@ export default class EmbeddedChatApi {
     }
   }
 
+  /**
+   * Fetches one page of thread replies, newest first, like the Rocket.Chat
+   * web client does. Without `sort` the server returns the oldest replies,
+   * so long threads would be missing their latest messages.
+   */
   async getThreadMessages(
     tmid: string,
-    isChannelPrivate = false
+    isChannelPrivate = false,
+    options: { count?: number; offset?: number } = {}
   ): Promise<any> {
+    const { count = 50, offset = 0 } = options;
+    const sort = encodeURIComponent(JSON.stringify({ ts: -1 }));
     try {
-      return await this._restRequest(`/v1/chat.getThreadMessages?tmid=${tmid}`);
+      return await this._restRequest(
+        `/v1/chat.getThreadMessages?tmid=${tmid}&count=${count}&offset=${offset}&sort=${sort}`
+      );
     } catch (err: any) {
       console.error(err instanceof Error ? err.message : String(err));
       return err;
