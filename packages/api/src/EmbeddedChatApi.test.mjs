@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { ApiError } from "@embeddedchat/auth";
 import { EmbeddedChatApi } from "./index.ts";
 
 function createTestApi(mockRest) {
@@ -66,7 +67,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         "/v1/channels.roles?roomId=room-123",
         "/v1/channels.files?roomId=room-123&typeGroup=image",
         "/v1/channels.members?roomId=room-123",
-      ]
+      ],
     );
   });
 
@@ -92,7 +93,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         "/v1/groups.roles?roomId=room-123",
         "/v1/groups.files?roomId=room-123",
         "/v1/groups.members?roomId=room-123",
-      ]
+      ],
     );
   });
 
@@ -336,5 +337,83 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     secondConnect.resolve();
     await p2;
     assert.ok(streams.length > 0);
+  });
+});
+
+describe("EmbeddedChatApi login error handling", () => {
+  function createLoginTestApi(loginError) {
+    const api = Object.create(EmbeddedChatApi.prototype);
+    api.auth = {
+      loginWithPassword: async () => {
+        throw loginError;
+      },
+    };
+    return api;
+  }
+
+  it("returns error field for HTTP 400 totp-required and totp-invalid", async () => {
+    const totpRequired = new ApiError(
+      new Response(JSON.stringify({ error: "totp-required" }), { status: 400 }),
+      "totp required",
+    );
+    const totpInvalid = new ApiError(
+      new Response(JSON.stringify({ error: "totp-invalid" }), { status: 400 }),
+      "totp invalid",
+    );
+
+    assert.deepEqual(
+      await createLoginTestApi(totpRequired).login("user", "pass", ""),
+      { error: "totp-required" },
+    );
+    assert.deepEqual(
+      await createLoginTestApi(totpInvalid).login("user", "pass", "000000"),
+      { error: "totp-invalid" },
+    );
+  });
+
+  it("returns error field for HTTP 401 and 403 responses", async () => {
+    const unauthorized = new ApiError(
+      new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+      "unauthorized",
+    );
+    const forbidden = new ApiError(
+      new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+      "forbidden",
+    );
+
+    assert.deepEqual(
+      await createLoginTestApi(unauthorized).login("user", "wrong", ""),
+      { error: "Unauthorized" },
+    );
+    assert.deepEqual(
+      await createLoginTestApi(forbidden).login("user", "pass", ""),
+      { error: "Forbidden" },
+    );
+  });
+
+  it("falls back to HTTP status when a 400/401/403 body is not valid JSON", async () => {
+    const forbiddenPlain = new ApiError(
+      new Response("Forbidden", { status: 403 }),
+      "forbidden",
+    );
+
+    assert.deepEqual(
+      await createLoginTestApi(forbiddenPlain).login("user", "pass", ""),
+      { error: 403 },
+    );
+  });
+
+  it("re-throws non-400/401/403 ApiError responses such as HTTP 500", async () => {
+    const serverError = new ApiError(
+      new Response(JSON.stringify({ error: "Internal Server Error" }), {
+        status: 500,
+      }),
+      "server error",
+    );
+
+    await assert.rejects(
+      () => createLoginTestApi(serverError).login("user", "pass", ""),
+      (err) => err === serverError,
+    );
   });
 });

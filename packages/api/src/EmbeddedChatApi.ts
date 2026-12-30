@@ -188,9 +188,17 @@ export default class EmbeddedChatApi {
       }
       return { status: "success", me: data.me };
     } catch (error) {
-      if (error instanceof ApiError && error.response?.status === 401) {
-        const authErrorRes = await error.response.json();
-        return { error: authErrorRes?.error };
+      if (
+        error instanceof ApiError &&
+        [400, 401, 403].includes(error.response?.status)
+      ) {
+        let authErrorRes;
+        try {
+          authErrorRes = await error.response.json();
+        } catch {
+          // Fallback to HTTP status when the error body is not valid JSON
+        }
+        return { error: authErrorRes?.error ?? error.response.status };
       }
       console.error(error instanceof Error ? error.message : error);
       throw error;
