@@ -337,4 +337,55 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     await p2;
     assert.ok(streams.length > 0);
   });
+
+  it("rejects active connect calls when DDP connection or loginWithToken fails", async () => {
+    let closeCalls = 0;
+    const streams = [];
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: {
+          connect: async () => {
+            throw new Error("ddp unreachable");
+          },
+          close: () => {
+            closeCalls += 1;
+          },
+        },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => {
+          streams.push(name);
+          return { stop: () => {} };
+        },
+      },
+    });
+
+    await assert.rejects(() => api.connect(true), { message: "ddp unreachable" });
+    assert.equal(closeCalls, 2);
+    assert.deepEqual(streams, []);
+
+    let tokenCloseCalls = 0;
+    const tokenApi = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(tokenApi, {
+      sdk: {
+        connection: {
+          connect: async () => {},
+          close: () => {
+            tokenCloseCalls += 1;
+          },
+        },
+        account: {
+          loginWithToken: async () => {
+            throw new Error("invalid auth token");
+          },
+        },
+        stream: () => ({ stop: () => {} }),
+      },
+    });
+
+    await assert.rejects(() => tokenApi.connect(true), {
+      message: "invalid auth token",
+    });
+    assert.equal(tokenCloseCalls, 2);
+  });
 });
