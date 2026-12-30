@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { ThemeProvider } from '@embeddedchat/ui-elements';
 import { useRCContext } from '../../context/RCInstance';
 import {
+  useAiStore,
   useChannelStore,
   useMemberStore,
   useMessageStore,
@@ -174,5 +175,54 @@ describe('ChatHeader room switching state resets', () => {
     });
 
     expect(useUserStore.getState().canSendMsg).toBe(false);
+  });
+});
+
+describe('ChatHeader catch up', () => {
+  test('drops a summary that arrives after catch-ups were cleared', async () => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    const summary = deferred();
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    useFetchChatData.mockReturnValue({ getMessagesAndRoles: jest.fn() });
+    useUserStore.setState({ isUserAuthenticated: true, userId: 'user-1' });
+    useMessageStore.setState({
+      messages: [{ _id: 'message-1', msg: 'hello', ts: new Date() }],
+      isThreadOpen: false,
+    });
+    useRCContext.mockReturnValue({
+      RCInstance: createInstance('room-a'),
+      ECOptions: {
+        roomId: 'room-a',
+        aiAdapter: {
+          isAvailable: async () => true,
+          summarize: () => summary.promise,
+        },
+      },
+    });
+
+    await act(async () =>
+      root.render(
+        <ThemeProvider theme={DefaultTheme}>
+          <ChatHeader
+            optionConfig={{ surfaceItems: ['catch-up'], menuItems: [] }}
+          />
+        </ThemeProvider>
+      )
+    );
+    await act(async () =>
+      container
+        .querySelector('button')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    );
+    expect(useAiStore.getState().isCatchUpProcessing).toBe(true);
+
+    await act(async () => useAiStore.getState().clearCatchUps());
+    await act(async () => summary.resolve('private summary'));
+
+    expect(useAiStore.getState().channelCatchUps).toEqual([]);
+    expect(useAiStore.getState().isCatchUpProcessing).toBe(false);
+    await act(async () => root.unmount());
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 });

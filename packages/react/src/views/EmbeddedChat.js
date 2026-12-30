@@ -24,6 +24,7 @@ import {
   useLoginStore,
   useMessageStore,
   useChannelStore,
+  useAiStore,
 } from '../store';
 import DefaultTheme from '../theme/DefaultTheme';
 import MatrixTheme from '../theme/MatrixTheme';
@@ -98,6 +99,8 @@ const EmbeddedChat = (props) => {
     [secure, storageKey]
   );
   const {
+    isUserAuthenticated,
+    userId: authenticatedUserId,
     setIsUserAuthenticated,
     setUsername: setAuthenticatedUsername,
     setUserAvatarUrl: setAuthenticatedAvatarUrl,
@@ -106,6 +109,7 @@ const EmbeddedChat = (props) => {
     setRoles: setAuthenticatedUserRoles,
   } = useUserStore((state) => ({
     isUserAuthenticated: state.isUserAuthenticated,
+    userId: state.userId,
     setIsUserAuthenticated: state.setIsUserAuthenticated,
     setUserAvatarUrl: state.setUserAvatarUrl,
     setUserId: state.setUserId,
@@ -116,6 +120,7 @@ const EmbeddedChat = (props) => {
 
   const setIsLoginIn = useLoginStore((state) => state.setIsLoginIn);
   const setMessages = useMessageStore((state) => state.setMessages);
+  const clearCatchUps = useAiStore((state) => state.clearCatchUps);
 
   if (isClosable && !setClosableState) {
     throw Error(
@@ -169,6 +174,12 @@ const EmbeddedChat = (props) => {
     setAuthenticatedUserRoles,
     setMessages,
   ]);
+
+  // Catch-ups are private to one user in one room, so drop them when either changes.
+  useEffect(
+    () => clearCatchUps,
+    [host, roomId, isUserAuthenticated, authenticatedUserId, clearCatchUps]
+  );
 
   useEffect(
     () => () => {
