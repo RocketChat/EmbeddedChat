@@ -21,6 +21,12 @@ import getUserInformationStyles from './UserInformation.styles';
 import useSetExclusiveState from '../../hooks/useSetExclusiveState';
 import { Markdown } from '../Markdown';
 
+const isValidDate = (value) =>
+  value !== null &&
+  value !== undefined &&
+  value !== '' &&
+  !Number.isNaN(new Date(value).getTime());
+
 const UserInformation = () => {
   const { variantOverrides } = useComponentOverrides('UserInformation');
   const viewType = variantOverrides.viewType || 'Sidebar';
@@ -47,10 +53,15 @@ const UserInformation = () => {
   };
 
   useEffect(() => {
+    if (!currentUser?.username) {
+      return undefined;
+    }
+
+    let isCancelled = false;
     const getCurrentUserInfo = async () => {
       try {
         const res = await RCInstance.userData(currentUser.username);
-        if (res?.user) {
+        if (!isCancelled && res?.user) {
           setCurrentUserInfo(res.user);
           setIsUserInfoFetched(true);
         }
@@ -60,6 +71,9 @@ const UserInformation = () => {
     };
 
     getCurrentUserInfo();
+    return () => {
+      isCancelled = true;
+    };
   }, [RCInstance, currentUser]);
 
   const ViewComponent = viewType === 'Popup' ? Popup : Sidebar;
@@ -124,7 +138,7 @@ const UserInformation = () => {
                 currentUserInfo={currentUserInfo}
               />
             )}
-            {currentUserInfo?.roles?.length && (
+            {currentUserInfo?.roles?.length > 0 && (
               <UserInfoField
                 label="Roles"
                 value={
@@ -160,7 +174,8 @@ const UserInformation = () => {
             <UserInfoField
               label="Last login"
               value={
-                currentUserInfo?.username === 'rocket.cat'
+                currentUserInfo?.username === 'rocket.cat' ||
+                !isValidDate(currentUserInfo?.lastLogin)
                   ? 'Never'
                   : formatTimestamp(currentUserInfo.lastLogin)
               }
@@ -214,13 +229,15 @@ const UserInformation = () => {
               authenticatedUserId={authenticatedUserId}
               currentUserInfo={currentUserInfo}
             />
-            <UserInfoField
-              label="Created at"
-              value={formatTimestampGetDate(currentUserInfo.createdAt)}
-              isAdmin={isAllowedToViewFullInfo}
-              authenticatedUserId={authenticatedUserId}
-              currentUserInfo={currentUserInfo}
-            />
+            {isValidDate(currentUserInfo?.createdAt) && (
+              <UserInfoField
+                label="Created at"
+                value={formatTimestampGetDate(currentUserInfo.createdAt)}
+                isAdmin={isAllowedToViewFullInfo}
+                authenticatedUserId={authenticatedUserId}
+                currentUserInfo={currentUserInfo}
+              />
+            )}
           </Box>
         </Box>
       ) : (
