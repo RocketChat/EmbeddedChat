@@ -11,6 +11,7 @@ const TaskListBlock = ({ tasks }) => (
       <li key={index} css={styles.li}>
         <CheckBox
           checked={item.status}
+          readOnly
           css={css`
             align-self: baseline;
           `}
