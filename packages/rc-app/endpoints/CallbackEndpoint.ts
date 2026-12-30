@@ -15,6 +15,11 @@ import { getCallbackContent } from "../lib/getCallbackContent";
 import { URLSearchParams } from "url";
 import { getCallbackUrl } from "../lib/getCallbackUrl";
 
+const CSP_HEADERS = {
+    "Content-Security-Policy":
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; font-src 'self'; object-src 'none'",
+};
+
 export class CallbackEndpoint extends ApiEndpoint {
     public path = "callback";
     public example = [];
@@ -28,20 +33,35 @@ export class CallbackEndpoint extends ApiEndpoint {
         persis: IPersistence
     ): Promise<IApiResponse> {
         const { state, code } = request.query;
+
+        let origin: string;
+        try {
+            origin = decodeURIComponent(state);
+        } catch {
+            return {
+                status: 400,
+                content: await getCallbackContent(
+                    read,
+                    null,
+                    "",
+                    "Invalid state parameter"
+                ),
+                headers: CSP_HEADERS,
+            };
+        }
+
         const readEnvironment = read.getEnvironmentReader().getSettings();
         const [
             customOAuthName,
             client_id,
             client_secret,
             redirect_uri,
-            origin,
             tokenUrl,
         ] = await Promise.all([
             readEnvironment.getValueById("custom-oauth-name"),
             readEnvironment.getValueById("client-id"),
             readEnvironment.getValueById("client-secret"),
             getCallbackUrl(this.app),
-            Promise.resolve(decodeURIComponent(state)),
             getTokenUrl(read),
         ]);
 
@@ -68,10 +88,7 @@ export class CallbackEndpoint extends ApiEndpoint {
                     origin,
                     response.data.error_description || "Unknown"
                 ),
-                headers: {
-                    "Content-Security-Policy":
-                        "default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; font-src 'self'; object-src 'none'",
-                },
+                headers: CSP_HEADERS,
             };
         }
 
@@ -87,10 +104,7 @@ export class CallbackEndpoint extends ApiEndpoint {
                 origin,
                 false
             ),
-            headers: {
-                "Content-Security-Policy":
-                    "default-src 'self'; script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'; font-src 'self'; object-src 'none'",
-            },
+            headers: CSP_HEADERS,
         };
     }
 }
