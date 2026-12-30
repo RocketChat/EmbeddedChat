@@ -337,4 +337,59 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     await p2;
     assert.ok(streams.length > 0);
   });
+
+  it("falls back to username suggestion when users.update rejects with a Response carrying error-could-not-save-identity", async () => {
+    const calls = [];
+    const api = createTestApi(async (endpoint, method = "GET", body) => {
+      calls.push({ endpoint, method, body });
+      if (
+        endpoint === "/v1/users.update" &&
+        body?.data?.username === "alice.smith"
+      ) {
+        throw new Response(
+          JSON.stringify({
+            success: false,
+            errorType: "error-could-not-save-identity",
+          }),
+          {
+            status: 400,
+            headers: { "Content-Type": "application/json" },
+          }
+        );
+      }
+      if (endpoint === "/v1/users.getUsernameSuggestion") {
+        return { success: true, result: "alice.smith1" };
+      }
+      return { success: true, user: { username: body?.data?.username } };
+    });
+
+    const result = await api.updateUserUsername("uid-1", "Alice Smith");
+    assert.equal(result.user.username, "alice.smith1");
+    assert.deepEqual(
+      calls.map((c) => c.endpoint),
+      [
+        "/v1/users.update",
+        "/v1/users.getUsernameSuggestion",
+        "/v1/users.update",
+      ]
+    );
+  });
+
+  it("still falls back to username suggestion when catch receives a plain errorType object", async () => {
+    const api = createTestApi(async (endpoint, _method = "GET", body) => {
+      if (
+        endpoint === "/v1/users.update" &&
+        body?.data?.username === "bob.jones"
+      ) {
+        throw { errorType: "error-could-not-save-identity" };
+      }
+      if (endpoint === "/v1/users.getUsernameSuggestion") {
+        return { success: true, result: "bob.jones2" };
+      }
+      return { success: true, user: { username: body?.data?.username } };
+    });
+
+    const result = await api.updateUserUsername("uid-2", "Bob Jones");
+    assert.equal(result.user.username, "bob.jones2");
+  });
 });

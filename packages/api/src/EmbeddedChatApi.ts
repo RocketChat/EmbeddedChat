@@ -543,10 +543,24 @@ export default class EmbeddedChatApi {
           data: { username: newUserName },
         });
       } catch (err: any) {
-        if (err?.errorType === "error-could-not-save-identity") {
+        let errorData = err;
+        if (typeof err?.json === "function") {
+          try {
+            errorData = await (
+              typeof err.clone === "function" ? err.clone() : err
+            ).json();
+          } catch {
+            errorData = err;
+          }
+        }
+        if (errorData?.errorType === "error-could-not-save-identity") {
           return await this.updateUserNameThroughSuggestion(userid);
         }
-        console.error(err instanceof Error ? err.message : err);
+        console.error(
+          errorData instanceof Error
+            ? errorData.message
+            : errorData?.error || errorData
+        );
       }
     } else {
       return this.updateUserNameThroughSuggestion(userid);
