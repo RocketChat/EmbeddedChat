@@ -268,63 +268,81 @@ const ChatHeader = ({
     const requestRoomId = RCInstance.rid;
 
     const setMessageAllowed = async (privateChannel = isChannelPrivate) => {
-      const permissionRes = await RCInstance.permissionInfo();
-      const channelRolesRes = await RCInstance.getChannelRoles(privateChannel);
-      if (!isActive || RCInstance.rid !== requestRoomId) return;
+      try {
+        const permissionRes = await RCInstance.permissionInfo();
+        const channelRolesRes = await RCInstance.getChannelRoles(
+          privateChannel
+        );
+        if (!isActive || RCInstance.rid !== requestRoomId) return;
 
-      if (permissionRes.success && channelRolesRes.success) {
-        const postMsgRoles =
-          permissionRes.update.find(({ _id }) => _id === 'post-readonly')
-            ?.roles || [];
-        const channelLevelRoles = channelRolesRes.roles
-          .filter((chRole) => chRole.u?._id === authenticatedUserId)
-          .flatMap((chRole) => chRole.roles);
+        if (permissionRes?.success && channelRolesRes?.success) {
+          const postMsgRoles =
+            permissionRes.update?.find(({ _id }) => _id === 'post-readonly')
+              ?.roles || [];
+          const channelLevelRoles = (channelRolesRes.roles || [])
+            .filter((chRole) => chRole.u?._id === authenticatedUserId)
+            .flatMap((chRole) => chRole.roles);
 
-        const allRoles = [...channelLevelRoles, ...workspaceLevelRoles];
-        const canSendMsg = postMsgRoles.some((role) => allRoles.includes(role));
+          const allRoles = [...channelLevelRoles, ...workspaceLevelRoles];
+          const canSendMsg = postMsgRoles.some((role) =>
+            allRoles.includes(role)
+          );
 
-        setCanSendMsg(canSendMsg);
+          setCanSendMsg(canSendMsg);
+        }
+      } catch (e) {
+        console.error('Failed to check message permissions', e);
       }
     };
 
     const getChannelInfo = async () => {
-      const res = await RCInstance.channelInfo();
-      if (!isActive || RCInstance.rid !== requestRoomId) return;
-      if (res.success) {
-        setChannelInfo(res.room);
-        setIsChannelPrivate(res.room.t === 'p');
-        setIsRoomTeam(Boolean(res.room?.teamMain));
-        setIsChannelReadOnly(Boolean(res.room?.ro));
-        if (res.room?.ro) {
-          setCanSendMsg(false);
-          setMessageAllowed(res.room.t === 'p');
-        } else {
-          setCanSendMsg(true);
-        }
-      } else if (
-        'errorType' in res &&
-        res.errorType === 'error-room-not-found'
-      ) {
-        dispatchToastMessage({
-          type: 'error',
-          message: "Channel doesn't exist. Logging out.",
-        });
-        await handleLogout();
-      } else if (
-        'errorType' in res &&
-        res.errorType === 'error-room-archived'
-      ) {
-        setIsChannelArchived(true);
-        const roomInfo = await RCInstance.getRoomInfo();
+      try {
+        const res = await RCInstance.channelInfo();
         if (!isActive || RCInstance.rid !== requestRoomId) return;
-        setChannelInfo(roomInfo?.room);
-      } else if ('errorType' in res && res.errorType === 'Not Allowed') {
-        dispatchToastMessage({
-          type: 'error',
-          message:
-            "You don't have permission to access this channel. Logging out",
-        });
-        await handleLogout();
+        if (res?.success) {
+          setChannelInfo(res.room);
+          setIsChannelPrivate(res.room?.t === 'p');
+          setIsRoomTeam(Boolean(res.room?.teamMain));
+          setIsChannelReadOnly(Boolean(res.room?.ro));
+          if (res.room?.ro) {
+            setCanSendMsg(false);
+            setMessageAllowed(res.room?.t === 'p');
+          } else {
+            setCanSendMsg(true);
+          }
+        } else if (
+          res &&
+          'errorType' in res &&
+          res.errorType === 'error-room-not-found'
+        ) {
+          dispatchToastMessage({
+            type: 'error',
+            message: "Channel doesn't exist. Logging out.",
+          });
+          await handleLogout();
+        } else if (
+          res &&
+          'errorType' in res &&
+          res.errorType === 'error-room-archived'
+        ) {
+          setIsChannelArchived(true);
+          const roomInfo = await RCInstance.getRoomInfo();
+          if (!isActive || RCInstance.rid !== requestRoomId) return;
+          setChannelInfo(roomInfo?.room);
+        } else if (
+          res &&
+          'errorType' in res &&
+          res.errorType === 'Not Allowed'
+        ) {
+          dispatchToastMessage({
+            type: 'error',
+            message:
+              "You don't have permission to access this channel. Logging out",
+          });
+          await handleLogout();
+        }
+      } catch (e) {
+        console.error('Failed to fetch channel info', e);
       }
     };
 
@@ -341,6 +359,8 @@ const ChatHeader = ({
     RCInstance,
     setChannelInfo,
     setIsChannelPrivate,
+    setIsChannelArchived,
+    setIsRoomTeam,
     dispatchToastMessage,
     isChannelPrivate,
     setCanSendMsg,
@@ -350,7 +370,6 @@ const ChatHeader = ({
     setIsChannelReadOnly,
     handleLogout,
   ]);
-
   const options = useMemo(
     () => ({
       'catch-up': {
