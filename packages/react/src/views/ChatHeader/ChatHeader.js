@@ -175,6 +175,10 @@ const ChatHeader = ({
       .sort((first, second) => new Date(first.ts) - new Date(second.ts))
       .slice(-20);
 
+    const { catchUpSession } = useAiStore.getState();
+    const isStale = () =>
+      useAiStore.getState().catchUpSession !== catchUpSession;
+
     setCatchUpProcessing(true);
     try {
       const text = await ECOptions.aiAdapter.summarize(recentMessages, {
@@ -182,15 +186,16 @@ const ChatHeader = ({
         userId: authenticatedUserId,
         history: recentMessages,
       });
-      if (text) addCatchUp({ text, threadId });
+      if (text && !isStale()) addCatchUp({ text, threadId });
     } catch (error) {
+      if (isStale()) return;
       console.error('[AI Adapter] catch up failed:', error);
       dispatchToastMessage({
         type: 'error',
         message: 'Could not generate a catch up. Please try again.',
       });
     } finally {
-      setCatchUpProcessing(false);
+      if (!isStale()) setCatchUpProcessing(false);
     }
   }, [
     ECOptions,

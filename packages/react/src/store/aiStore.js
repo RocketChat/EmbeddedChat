@@ -7,6 +7,8 @@ const useAiStore = create((set) => ({
   channelCatchUps: [],
   threadCatchUps: [],
   isCatchUpProcessing: false,
+  // Changes on every clear, so a summary requested before it can be dropped.
+  catchUpSession: 0,
   setCatchUpProcessing: (isCatchUpProcessing) =>
     set(() => ({ isCatchUpProcessing })),
   addCatchUp: ({ text, threadId = null }) =>
@@ -42,6 +44,13 @@ const useAiStore = create((set) => ({
             ),
           }
     ),
+  clearCatchUps: () =>
+    set((state) => ({
+      channelCatchUps: [],
+      threadCatchUps: [],
+      isCatchUpProcessing: false,
+      catchUpSession: state.catchUpSession + 1,
+    })),
 }));
 
 export default useAiStore;
