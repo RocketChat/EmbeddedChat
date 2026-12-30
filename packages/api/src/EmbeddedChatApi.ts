@@ -397,6 +397,7 @@ export default class EmbeddedChatApi {
     } catch (err) {
       if (!isStale()) {
         this.close();
+        throw err;
       }
     }
   }
