@@ -131,11 +131,11 @@ This section of the guide aims to provide a detailed explanation of these props.
 
 - ### Enabling Threads
 
-  Threads allow users to discuss a specific message separately, preventing the main channel from being cluttered with numerous messages and providing a dedicated space for focused discussions. By default, this setting is enabled, but it can be disabled by passing `enableThreads` as false.
+  Threads allow users to discuss a specific message separately, preventing the main channel from being cluttered with numerous messages and providing a dedicated space for focused discussions. By default, this setting is disabled, but it can be enabled by passing `enableThreads` as true.
 
   ```jsx
   <EmbeddedChat
-    enableThreads={false}
+    enableThreads={true}
     // ...other props
   />
   ```
