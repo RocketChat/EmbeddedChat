@@ -23,14 +23,14 @@ export const insertMessage = (messages, message) => {
  */
 export const upsertMessage = (messages, message) => {
   const newMessages = cloneArray(messages);
+  const normalizedMessage =
+    message?.tlm && typeof message.tlm.$date === 'number'
+      ? { ...message, tlm: new Date(message.tlm.$date).toISOString() }
+      : message;
   const idx = newMessages.findIndex((m) => m._id === message._id);
   if (idx === -1) {
-    // the message is new, insert it.
-    return insertMessage(newMessages, message);
+    return insertMessage(newMessages, normalizedMessage);
   }
-  newMessages[idx] = message;
-  if (newMessages[idx].tlm && typeof newMessages[idx].tlm?.$date === 'number') {
-    newMessages[idx].tlm = new Date(newMessages[idx].tlm?.$date).toISOString();
-  }
+  newMessages[idx] = normalizedMessage;
   return newMessages;
 };
