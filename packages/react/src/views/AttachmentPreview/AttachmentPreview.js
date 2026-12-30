@@ -7,6 +7,7 @@ import {
   Input,
   Modal,
   useTheme,
+  useToastBarDispatch,
 } from '@embeddedchat/ui-elements';
 import useAttachmentWindowStore from '../../store/attachmentwindow';
 import CheckPreviewType from './CheckPreviewType';
@@ -23,6 +24,7 @@ const AttachmentPreview = () => {
   const { RCInstance, ECOptions } = useContext(RCContext);
   const { theme } = useTheme();
   const styles = getAttachmentPreviewStyles();
+  const dispatchToastMessage = useToastBarDispatch();
 
   const toggle = useAttachmentWindowStore((state) => state.toggle);
   const data = useAttachmentWindowStore((state) => state.data);
@@ -74,12 +76,21 @@ const AttachmentPreview = () => {
 
     setIsPending(true);
     try {
-      await RCInstance.sendAttachment(
+      const res = await RCInstance.sendAttachment(
         data,
         fileName,
         parseEmoji(description),
         ECOptions?.enableThreads ? threadId : undefined
       );
+      // sendAttachment reports failures through its result instead of
+      // throwing, so keep the preview open and the file selected.
+      if (!res?.success) {
+        dispatchToastMessage({
+          type: 'error',
+          message: res?.error || 'Could not upload the file. Please try again.',
+        });
+        return;
+      }
       toggle();
       setData(null);
     } finally {
