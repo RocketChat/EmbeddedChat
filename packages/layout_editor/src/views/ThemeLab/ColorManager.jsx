@@ -79,7 +79,7 @@ const ColorManager = () => {
               width: 20,
               height: 20,
               borderRadius: '0.2rem',
-              border: `1px solid ${colors.border}`,
+              border: `1px solid ${colors.mutedForeground}`,
               backgroundColor: value,
               margin: '0 10px',
               cursor: 'pointer',
