@@ -338,3 +338,79 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi getThreadMessages paging", () => {
+  // Mirrors chat.getThreadMessages: sort defaults to { ts: 1 } and count to 50.
+  function threadServer(total) {
+    const replies = Array.from({ length: total }, (_, i) => ({
+      _id: `r${i + 1}`,
+      ts: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    }));
+    const calls = [];
+    const rest = async (endpoint) => {
+      calls.push(endpoint);
+      const params = new URL(endpoint, "http://rc.test").searchParams;
+      const count = Number(params.get("count") ?? 50);
+      const offset = Number(params.get("offset") ?? 0);
+      const sort = params.get("sort") ? JSON.parse(params.get("sort")) : {};
+      const sorted = sort.ts === -1 ? [...replies].reverse() : replies;
+      const messages = sorted.slice(offset, offset + count);
+      return { messages, count: messages.length, offset, total, success: true };
+    };
+    return { calls, rest };
+  }
+
+  it("asks for the newest page by default", async () => {
+    const { calls, rest } = threadServer(3);
+    const api = createTestApi(rest);
+
+    await api.getThreadMessages("tmid-1");
+
+    const sort = encodeURIComponent('{"ts":-1}');
+    assert.deepEqual(calls, [
+      `/v1/chat.getThreadMessages?tmid=tmid-1&count=50&offset=0&sort=${sort}`,
+    ]);
+  });
+
+  it("returns the latest replies of a thread with more than 50 replies", async () => {
+    const { rest } = threadServer(60);
+    const api = createTestApi(rest);
+
+    const res = await api.getThreadMessages("tmid-1");
+
+    assert.equal(res.total, 60);
+    assert.equal(res.messages.length, 50);
+    assert.equal(res.messages[0]._id, "r60");
+    assert.equal(res.messages[49]._id, "r11");
+  });
+
+  it("passes count and offset for older pages", async () => {
+    const { calls, rest } = threadServer(60);
+    const api = createTestApi(rest);
+
+    const res = await api.getThreadMessages("tmid-1", false, {
+      count: 50,
+      offset: 50,
+    });
+
+    assert.match(calls[0], /&count=50&offset=50&/);
+    assert.deepEqual(
+      res.messages.map((m) => m._id),
+      ["r10", "r9", "r8", "r7", "r6", "r5", "r4", "r3", "r2", "r1"]
+    );
+  });
+
+  it("returns the error instead of throwing when the request fails", async () => {
+    const error = new Error("boom");
+    const api = createTestApi(async () => {
+      throw error;
+    });
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      assert.equal(await api.getThreadMessages("tmid-1"), error);
+    } finally {
+      console.error = originalError;
+    }
+  });
+});

@@ -31,6 +31,7 @@ import LoginForm from '../LoginForm/LoginForm';
 import ThreadMessageList from '../Thread/ThreadMessageList';
 import RecentMessageButton from './RecentMessageButton';
 import useFetchChatData from '../../hooks/useFetchChatData';
+import useThreadMessages from '../../hooks/useThreadMessages';
 import { getChatbodyStyles } from './ChatBody.styles';
 import UiKitModal from '../ModalBlock/uiKit/UiKitModal';
 import useUiKitStore from '../../store/uiKitStore';
@@ -63,7 +64,6 @@ const ChatBody = ({
   const setMessagesOffset = useMessageStore((state) => state.setMessagesOffset);
   const threadMessages = useMessageStore((state) => state.threadMessages);
   const [isModalOpen, setModalOpen] = useState(false);
-  const setThreadMessages = useMessageStore((state) => state.setThreadMessages);
   const upsertMessage = useMessageStore((state) => state.upsertMessage);
   const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
   const [hasMoreMessages, setHasMoreMessages] = useState(true);
@@ -100,35 +100,20 @@ const ChatBody = ({
   const { getMessagesAndRoles, fetchAndSetPermissions, permissionsRef } =
     useFetchChatData(showRoles);
 
-  const getThreadMessages = useCallback(async () => {
-    if (isUserAuthenticated && threadMainMessage?._id) {
-      try {
-        if (!isUserAuthenticated && !anonymousMode) {
-          return;
-        }
-        const { messages } = await RCInstance.getThreadMessages(
-          threadMainMessage._id,
-          isChannelPrivate
-        );
-        setThreadMessages(messages.reverse());
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  }, [
-    isUserAuthenticated,
-    anonymousMode,
-    RCInstance,
-    threadMainMessage?._id,
-    setThreadMessages,
+  const {
+    fetchThreadMessages,
+    loadOlderThreadMessages,
+    hasMoreThreadMessages,
+  } = useThreadMessages({
+    enabled: isUserAuthenticated,
     isChannelPrivate,
-  ]);
+  });
 
   useEffect(() => {
     if (isThreadOpen && ECOptions.enableThreads) {
-      getThreadMessages();
+      fetchThreadMessages();
     }
-  }, [getThreadMessages, isThreadOpen, ECOptions?.enableThreads]);
+  }, [fetchThreadMessages, isThreadOpen, ECOptions?.enableThreads]);
 
   const addMessage = useCallback(
     (message) => {
@@ -223,7 +208,18 @@ const ChatBody = ({
           messageListRef.current.scrollHeight
       );
 
-      if (
+      if (messageListRef.current.scrollTop === 0 && isThreadOpen) {
+        if (hasMoreThreadMessages) {
+          const messageList = messageListRef.current;
+          const previousScrollHeight = messageList.scrollHeight;
+          if (await loadOlderThreadMessages()) {
+            requestAnimationFrame(() => {
+              messageList.scrollTop =
+                messageList.scrollHeight - previousScrollHeight;
+            });
+          }
+        }
+      } else if (
         messageListRef.current.scrollTop === 0 &&
         !loadingOlderMessages &&
         hasMoreMessages &&
@@ -287,6 +283,9 @@ const ChatBody = ({
     setPopupVisible,
     setOtherUserMessage,
     firstUnreadMessageId,
+    isThreadOpen,
+    hasMoreThreadMessages,
+    loadOlderThreadMessages,
   ]);
 
   const showNewMessagesPopup = () => {
