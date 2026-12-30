@@ -7,6 +7,14 @@ interface ICredentials {
     serviceName: string;
 }
 
+const escapeHtml = (value: string) =>
+    value
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
 export const getCallbackContent = async (
     read: IRead,
     credentials: ICredentials | null,
@@ -37,8 +45,12 @@ export const getCallbackContent = async (
             },
         };
     }
+    const errorMessage =
+        config.success || config.error === undefined
+            ? ""
+            : escapeHtml(String(config.error));
     const closeLinkHtml = `<p><span id="message">${
-        config.success ? "Login Successful" : "Login Failed: " + config.error
+        config.success ? "Login Successful" : "Login Failed: " + errorMessage
     }</span>. <a href="#" onclick="window.close();return false;">Close this window</a></p>`;
 
     return `
@@ -46,7 +58,7 @@ export const getCallbackContent = async (
 <html>
 <body>
     <div id="config" style="display:none;">
-    ${JSON.stringify(config)}
+    ${JSON.stringify(config).replace(/</g, "\\u003c")}
     </div>
     ${closeLinkHtml}
     <script>
