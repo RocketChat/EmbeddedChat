@@ -29,9 +29,14 @@ export class GeminiAdapter extends BaseAIAdapter {
   }
 
   private endpoint(model: string) {
-    const keyParam = this.config.apiKey ? `?key=${this.config.apiKey}` : "";
     const base = this.config.baseUrl.replace(/\/$/, "");
-    return `${base}/v1beta/models/${model}:generateContent${keyParam}`;
+    return `${base}/v1beta/models/${model}:generateContent`;
+  }
+
+  private authHeaders(): Record<string, string> {
+    return {
+      ...(this.config.apiKey && { "x-goog-api-key": this.config.apiKey }),
+    };
   }
 
   async sendPrompt(context: AIContext, message: string): Promise<AIResponse> {
@@ -85,6 +90,7 @@ export class GeminiAdapter extends BaseAIAdapter {
       headers: {
         "Content-Type": "application/json",
         ...this.config.headers,
+        ...this.authHeaders(),
       },
       body: JSON.stringify({
         contents: payloadContents,
@@ -125,10 +131,12 @@ export class GeminiAdapter extends BaseAIAdapter {
 
   async isAvailable(): Promise<boolean> {
     try {
-      const keyParam = this.config.apiKey ? `?key=${this.config.apiKey}` : "";
       const base = this.config.baseUrl.replace(/\/$/, "");
-      const res = await fetch(`${base}/v1beta/models${keyParam}`, {
-        headers: this.config.headers,
+      const res = await fetch(`${base}/v1beta/models`, {
+        headers: {
+          ...this.config.headers,
+          ...this.authHeaders(),
+        },
       });
       return res.ok;
     } catch {
