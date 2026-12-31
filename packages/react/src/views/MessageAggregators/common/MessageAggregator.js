@@ -150,8 +150,8 @@ export const MessageAggregator = ({
       }}
       {...(viewType === 'Popup'
         ? {
-          isPopupHeader: true,
-        }
+            isPopupHeader: true,
+          }
         : {})}
     >
       {fetching || loading ? (
