@@ -38,6 +38,9 @@ const ChatLayout = () => {
   const clearUnreadDividerRef = useRef(null);
   const { classNames, styleOverrides } = useComponentOverrides('ChatBody');
   const { RCInstance, ECOptions } = useRCContext();
+  const instanceRef = useRef(RCInstance);
+  instanceRef.current = RCInstance;
+
   const anonymousMode = ECOptions?.anonymousMode;
   const showRoles = ECOptions?.showRoles;
   const setStarredMessages = useStarredMessageStore(
@@ -91,7 +94,15 @@ const ChatLayout = () => {
         if (!isUserAuthenticated && !anonymousMode) {
           return;
         }
-        const { messages } = await RCInstance.getStarredMessages();
+        const requestInstance = RCInstance;
+        const requestRoomId = requestInstance.rid;
+        const { messages } = await requestInstance.getStarredMessages();
+        if (
+          instanceRef.current !== requestInstance ||
+          instanceRef.current.rid !== requestRoomId
+        ) {
+          return;
+        }
         setStarredMessages(messages);
       } catch (e) {
         console.error(e);
@@ -111,7 +122,15 @@ const ChatLayout = () => {
         if (!isUserAuthenticated && !anonymousMode) {
           return;
         }
-        const { messages } = await RCInstance.getPinnedMessages();
+        const requestInstance = RCInstance;
+        const requestRoomId = requestInstance.rid;
+        const { messages } = await requestInstance.getPinnedMessages();
+        if (
+          instanceRef.current !== requestInstance ||
+          instanceRef.current.rid !== requestRoomId
+        ) {
+          return;
+        }
         setPinnedMessages(messages);
       } catch (e) {
         console.error(e);

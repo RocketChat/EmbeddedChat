@@ -7,6 +7,8 @@ import {
   useChannelStore,
   useMemberStore,
   useMessageStore,
+  usePinnedMessageStore,
+  useStarredMessageStore,
   useUserStore,
 } from '../store';
 import useFetchChatData from './useFetchChatData';
@@ -68,6 +70,8 @@ describe('useFetchChatData stale room response handling', () => {
       members: [],
       memberRoles: {},
     });
+    usePinnedMessageStore.setState({ pinnedMessages: [] });
+    useStarredMessageStore.setState({ starredMessages: [] });
   });
 
   afterEach(async () => {
@@ -289,5 +293,91 @@ describe('useFetchChatData stale room response handling', () => {
 
     expect(useChannelStore.getState().channelInfo).toEqual({});
     expect(useChannelStore.getState().isChannelPrivate).toBe(false);
+  });
+
+  test('ignores a delayed getPinnedMessages response from the previous RCInstance', async () => {
+    const roomAPinned = deferred();
+    const roomA = createInstance('room-a', {
+      getPinnedMessages: jest.fn(() => roomAPinned.promise),
+    });
+    const roomB = createInstance('room-b', {
+      getPinnedMessages: jest.fn(async () => ({
+        messages: [{ _id: 'pin-b', msg: 'fresh pin' }],
+      })),
+    });
+
+    await renderWith(roomA);
+    let pendingA;
+    await act(async () => {
+      pendingA = latestHook.getPinnedMessages();
+    });
+
+    await renderWith(roomB);
+    await act(async () => latestHook.getPinnedMessages());
+
+    await act(async () => {
+      roomAPinned.resolve({
+        messages: [{ _id: 'pin-a', msg: 'stale pin' }],
+      });
+      await pendingA;
+    });
+
+    expect(
+      usePinnedMessageStore.getState().pinnedMessages.map((m) => m._id)
+    ).toEqual(['pin-b']);
+  });
+
+  test('ignores a delayed getStarredMessages response from the previous RCInstance', async () => {
+    const roomAStarred = deferred();
+    const roomA = createInstance('room-a', {
+      getStarredMessages: jest.fn(() => roomAStarred.promise),
+    });
+    const roomB = createInstance('room-b', {
+      getStarredMessages: jest.fn(async () => ({
+        messages: [{ _id: 'star-b', msg: 'fresh star' }],
+      })),
+    });
+
+    await renderWith(roomA);
+    let pendingA;
+    await act(async () => {
+      pendingA = latestHook.getStarredMessages();
+    });
+
+    await renderWith(roomB);
+    await act(async () => latestHook.getStarredMessages());
+
+    await act(async () => {
+      roomAStarred.resolve({
+        messages: [{ _id: 'star-a', msg: 'stale star' }],
+      });
+      await pendingA;
+    });
+
+    expect(
+      useStarredMessageStore.getState().starredMessages.map((m) => m._id)
+    ).toEqual(['star-b']);
+  });
+
+  test('applies pinned and starred messages for the current room', async () => {
+    const roomA = createInstance('room-a', {
+      getPinnedMessages: jest.fn(async () => ({
+        messages: [{ _id: 'pin-a' }],
+      })),
+      getStarredMessages: jest.fn(async () => ({
+        messages: [{ _id: 'star-a' }],
+      })),
+    });
+
+    await renderWith(roomA);
+    await act(async () => latestHook.getPinnedMessages());
+    await act(async () => latestHook.getStarredMessages());
+
+    expect(
+      usePinnedMessageStore.getState().pinnedMessages.map((m) => m._id)
+    ).toEqual(['pin-a']);
+    expect(
+      useStarredMessageStore.getState().starredMessages.map((m) => m._id)
+    ).toEqual(['star-a']);
   });
 });

@@ -24,6 +24,8 @@ import {
   useLoginStore,
   useMessageStore,
   useChannelStore,
+  usePinnedMessageStore,
+  useStarredMessageStore,
 } from '../store';
 import DefaultTheme from '../theme/DefaultTheme';
 import MatrixTheme from '../theme/MatrixTheme';
@@ -116,6 +118,12 @@ const EmbeddedChat = (props) => {
 
   const setIsLoginIn = useLoginStore((state) => state.setIsLoginIn);
   const setMessages = useMessageStore((state) => state.setMessages);
+  const setPinnedMessages = usePinnedMessageStore(
+    (state) => state.setPinnedMessages
+  );
+  const setStarredMessages = useStarredMessageStore(
+    (state) => state.setStarredMessages
+  );
 
   if (isClosable && !setClosableState) {
     throw Error(
@@ -154,6 +162,8 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName(null);
     setAuthenticatedUserRoles([]);
     setMessages([]);
+    setPinnedMessages([]);
+    setStarredMessages([]);
 
     setRCInstance(newRCInstance);
     oldRCInstance.close().catch((e) => console.error(e?.message || e));
@@ -168,6 +178,8 @@ const EmbeddedChat = (props) => {
     setAuthenticatedName,
     setAuthenticatedUserRoles,
     setMessages,
+    setPinnedMessages,
+    setStarredMessages,
   ]);
 
   useEffect(
