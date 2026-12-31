@@ -216,3 +216,29 @@ export const installContentEditableApi = (element) => {
   element.setSelectionRange = (start, end) =>
     setContentSelection(element, start, end);
 };
+
+// parseEmoji replaces one shortcode. Map both endpoints across that edit
+// before assigning value, which replaces the composer's text nodes.
+export const replaceComposerEmoji = (input, message, parsed) => {
+  const { selectionStart, selectionEnd } = input;
+  let start = 0;
+  while (start < message.length && message[start] === parsed[start]) {
+    start += 1;
+  }
+
+  const delta = parsed.length - message.length;
+  let end = message.length;
+  while (
+    end > start &&
+    end + delta > start &&
+    message[end - 1] === parsed[end + delta - 1]
+  ) {
+    end -= 1;
+  }
+
+  const adjust = (offset) =>
+    offset <= start ? offset : Math.max(offset, end) + delta;
+
+  input.value = parsed;
+  input.setSelectionRange(adjust(selectionStart), adjust(selectionEnd));
+};

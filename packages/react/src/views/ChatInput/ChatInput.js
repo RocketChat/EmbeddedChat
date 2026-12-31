@@ -43,7 +43,10 @@ import {
 import useDropBox from '../../hooks/useDropBox';
 import useAIComposer from '../../hooks/useAIComposer';
 import AIComposerToolbar from '../AIComposerToolbar';
-import { installContentEditableApi } from '../../lib/contentEditableComposer';
+import {
+  installContentEditableApi,
+  replaceComposerEmoji,
+} from '../../lib/contentEditableComposer';
 
 const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
   const { styleOverrides, classNames } = useComponentOverrides('ChatInput');
@@ -600,8 +603,10 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     // Toolbar actions (for example, link insertion) provide a new value without
     // a native input event. Those updates must be written explicitly; native
     // input events are left untouched to preserve inline AI suggestion spans.
-    if ((e === null || parsedMessage !== message) && messageRef.current) {
+    if (e === null && messageRef.current) {
       messageRef.current.value = parsedMessage;
+    } else if (parsedMessage !== message && messageRef.current) {
+      replaceComposerEmoji(messageRef.current, message, parsedMessage);
     }
 
     setDisableButton(!(messageRef.current?.value || '').length);
