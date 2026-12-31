@@ -7,7 +7,7 @@
   "typings": "dist/index.d.ts",
   "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node run-tests.mjs",
     "build": "rollup -c",
     "dev": "yarn parcel playground/index.html",
     "format": "prettier --write 'src/' ",

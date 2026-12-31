@@ -203,13 +203,13 @@ class RocketChatAuth {
    */
 
   async handleSecureLogin(action: string, token?: string) {
-    return await handleSecureLogin(
-      {
+    return await handleSecureLogin({
+      config: {
         api: this.api,
       },
       action,
-      token
-    );
+      token,
+    });
   }
 
   /**
