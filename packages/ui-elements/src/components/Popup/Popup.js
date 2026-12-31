@@ -36,7 +36,10 @@ const Popup = ({
       if (
         popupRef.current &&
         !popupRef.current.contains(event.target) &&
-        !event.target.classList.contains('ec-menu-item')
+        !(
+          typeof event.target?.closest === 'function' &&
+          event.target.closest('.ec-menu-item')
+        )
       ) {
         onClose();
       }
