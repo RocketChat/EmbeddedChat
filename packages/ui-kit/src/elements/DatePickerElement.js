@@ -3,7 +3,7 @@ import { Input } from '@embeddedchat/ui-elements';
 import { useUiKitState } from '../hooks/useUiKitState';
 import { fromTextObjectToString } from '../utils/fromTextObjectToString';
 
-const DatePickerElement = ({ block, context, surfaceRenderer }) => {
+const DatePickerElement = ({ block, context }) => {
   const [{ loading, value, error }, action] = useUiKitState(block, context);
   const { actionId, placeholder } = block;
 
@@ -17,9 +17,7 @@ const DatePickerElement = ({ block, context, surfaceRenderer }) => {
       name={actionId}
       rows={6}
       placeholder={
-        placeholder
-          ? fromTextObjectToString(surfaceRenderer, placeholder, 0)
-          : undefined
+        placeholder ? fromTextObjectToString(placeholder) : undefined
       }
       onInput={action}
     />

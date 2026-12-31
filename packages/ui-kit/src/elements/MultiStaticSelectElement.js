@@ -4,16 +4,16 @@ import { MultiSelect } from '@embeddedchat/ui-elements';
 import { useUiKitState } from '../hooks/useUiKitState';
 import { fromTextObjectToString } from '../utils/fromTextObjectToString';
 
-const MultiStaticSelectElement = ({ block, context, surfaceRenderer }) => {
+const MultiStaticSelectElement = ({ block, context }) => {
   const [{ loading, value }, action] = useUiKitState(block, context);
 
   const options = useMemo(
     () =>
-      block.options.map((option, i) => ({
+      block.options.map((option) => ({
         value: option.value,
-        label: fromTextObjectToString(surfaceRenderer, option.text, i) ?? '',
+        label: fromTextObjectToString(option.text) ?? '',
       })),
-    [block.options, surfaceRenderer]
+    [block.options]
   );
 
   const handleChange = useCallback(
@@ -27,11 +27,7 @@ const MultiStaticSelectElement = ({ block, context, surfaceRenderer }) => {
     <MultiSelect
       options={options}
       value={value}
-      placeholder={fromTextObjectToString(
-        surfaceRenderer,
-        block.placeholder,
-        0
-      )}
+      placeholder={fromTextObjectToString(block.placeholder)}
       disabled={loading}
       onChange={handleChange}
     />

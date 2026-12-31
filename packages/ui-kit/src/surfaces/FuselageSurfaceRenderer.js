@@ -206,7 +206,6 @@ export class FuselageSurfaceRenderer extends UiKit.SurfaceRenderer {
         block={block}
         context={context}
         index={index}
-        surfaceRenderer={this}
       />
     );
   }
@@ -222,7 +221,6 @@ export class FuselageSurfaceRenderer extends UiKit.SurfaceRenderer {
         block={block}
         context={context}
         index={index}
-        surfaceRenderer={this}
       />
     );
   }
@@ -238,7 +236,6 @@ export class FuselageSurfaceRenderer extends UiKit.SurfaceRenderer {
         block={block}
         context={context}
         index={index}
-        surfaceRenderer={this}
       />
     );
   }
@@ -254,7 +251,6 @@ export class FuselageSurfaceRenderer extends UiKit.SurfaceRenderer {
         block={block}
         context={context}
         index={index}
-        surfaceRenderer={this}
       />
     );
   }
@@ -270,7 +266,6 @@ export class FuselageSurfaceRenderer extends UiKit.SurfaceRenderer {
         block={block}
         context={context}
         index={index}
-        surfaceRenderer={this}
       />
     );
   }
