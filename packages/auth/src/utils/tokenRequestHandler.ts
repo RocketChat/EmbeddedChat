@@ -22,10 +22,17 @@ export async function tokenRequestHandler(
       return null;
     }
   }
+
   if (!response.ok) {
     throw new Error(
       `Session cookie ${method} failed (HTTP ${response.status}).`
     );
   }
-  return response.json();
+
+  const rawBody = await response.text();
+  if (!rawBody.trim()) {
+    return null;
+  }
+
+  return JSON.parse(rawBody);
 }
