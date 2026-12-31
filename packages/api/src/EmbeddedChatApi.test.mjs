@@ -399,13 +399,16 @@ describe("EmbeddedChatApi REST response handling", () => {
   });
 
   it("throws on non-empty invalid JSON in 2xx responses instead of returning { success: true }", async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = async () => new Response("<html>Proxy Login</html>", { status: 200, headers: { "Content-Type": "text/html" } });
-    try {
-      const api = new EmbeddedChatApi("https://chat.example.com", "room-1", { autoConnect: false });
-      await assert.rejects(() => api._restRequest("GET", "/api/v1/me"), /Invalid JSON response/);
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    const api = createRestTestApi(async () =>
+      new Response("<html>Proxy Login</html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      })
+    );
+
+    await assert.rejects(
+      () => api._restRequest("/v1/me", "GET"),
+      /Invalid JSON response for \/v1\/me/
+    );
   });
 });

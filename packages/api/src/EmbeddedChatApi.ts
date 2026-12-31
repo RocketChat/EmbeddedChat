@@ -86,10 +86,11 @@ export default class EmbeddedChatApi {
     if (!response.ok) {
       const detail = parsed?.error || parsed?.message || trimmed || response.statusText || "Request failed";
       const err: any = new Error("HTTP " + response.status + ": " + detail);
-      err.status = response.status;
       if (parsed && typeof parsed === "object") {
         Object.assign(err, parsed);
       }
+      err.status = response.status;
+      err.message = "HTTP " + response.status + ": " + detail;
       throw err;
     }
     if (!trimmed) {
@@ -114,14 +115,14 @@ export default class EmbeddedChatApi {
       options.body = typeof body === "string" ? body : JSON.stringify(body);
     }
     const response = await this.sdk.rest.send(endpoint, method, options);
-    return this._parseRestResponse(response);
+    return this._parseRestResponse(response, endpoint);
   }
 
   private async _restUpload(endpoint: string, formData: FormData) {
     const response = await this.sdk.rest.send(endpoint, "POST", {
       body: formData,
     });
-    return this._parseRestResponse(response);
+    return this._parseRestResponse(response, endpoint);
   }
 
   setAuth(auth: RocketChatAuth) {
