@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Box,
   Icon,
   ActionButton,
   Tooltip,
   useTheme,
+  useToastBarDispatch,
 } from '@embeddedchat/ui-elements';
 import { useMediaRecorder } from '../../hooks/useMediaRecorder';
 import useMessageStore from '../../store/messageStore';
@@ -13,7 +14,7 @@ import useAttachmentWindowStore from '../../store/attachmentwindow';
 
 const AudioMessageRecorder = (props) => {
   const { disabled, displayName, popOverItemStyles } = props;
-  const videoRef = useRef(null);
+  const dispatchToastMessage = useToastBarDispatch();
   const { theme } = useTheme();
   const styles = getCommonRecorderStyles(theme);
   const toogleRecordingMessage = useMessageStore(
@@ -40,25 +41,28 @@ const AudioMessageRecorder = (props) => {
   const [start, stop] = useMediaRecorder({
     constraints: { audio: true, video: false },
     onStop,
-    videoRef,
   });
+
+  useEffect(() => {
+    if (state !== 'recording') return undefined;
+    toogleRecordingMessage();
+    return () => toogleRecordingMessage();
+  }, [state, toogleRecordingMessage]);
+
+  useEffect(() => () => clearInterval(recordingInterval), [recordingInterval]);
 
   const stopRecording = async () => {
     stop();
-    if (recordingInterval) {
-      clearInterval(recordingInterval);
-    }
     setRecordingInterval(null);
     setTime('00:00');
     setRecordState('idle');
   };
 
-  const handleRecordButtonClick = () => {
+  const handleRecordButtonClick = async () => {
     if (disabled) return;
-    setRecordState('recording');
     try {
-      start();
-      toogleRecordingMessage();
+      if (!(await start())) return;
+      setRecordState('recording');
       const startTime = new Date();
       setRecordingInterval(
         setInterval(() => {
@@ -74,20 +78,21 @@ const AudioMessageRecorder = (props) => {
           );
         }, 1000)
       );
-    } catch (error) {
-      console.log(error);
-      setRecordState('idle');
+    } catch {
+      dispatchToastMessage({
+        type: 'error',
+        message:
+          'Could not start recording. Check your microphone and allow microphone access.',
+      });
     }
   };
 
   const handleCancelRecordButton = async () => {
-    toogleRecordingMessage();
     await stopRecording();
     setIsRecorded(false);
   };
 
   const handleStopRecordButton = async () => {
-    toogleRecordingMessage();
     setIsRecorded(true);
     await stopRecording();
   };

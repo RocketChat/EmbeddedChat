@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { css } from '@emotion/react';
 import {
   Box,
@@ -7,24 +7,24 @@ import {
   Tooltip,
   Modal,
   useTheme,
+  useToastBarDispatch,
   Button,
   lighten,
   darken,
 } from '@embeddedchat/ui-elements';
 import { useNewMediaRecorder } from '../../hooks/useMediaRecorder';
-import useMessageStore from '../../store/messageStore';
 import { getCommonRecorderStyles } from './ChatInput.styles';
 import useAttachmentWindowStore from '../../store/attachmentwindow';
 
 const VideoMessageRecorder = (props) => {
-  const videoRef = useRef(null);
+  const dispatchToastMessage = useToastBarDispatch();
   const [isRecording, setIsRecording] = useState(false);
   const { disabled, displayName, popOverItemStyles } = props;
   const { theme } = useTheme();
   const { mode } = useTheme();
   const styles = getCommonRecorderStyles(theme);
 
-  const [state, setRecordState] = useState('idle'); // 1. idle, 2. preview.
+  const [preview, setPreview] = useState(null);
 
   const [time, setTime] = useState('00:00');
   const [recordingInterval, setRecordingInterval] = useState(null);
@@ -45,7 +45,6 @@ const VideoMessageRecorder = (props) => {
     stopCameraAndMic,
   } = useNewMediaRecorder({
     constraints: { video: true, audio: true },
-    videoRef,
     onStop: (videoChunks) => {
       const videoBlob = new Blob(videoChunks, { type: 'video/mp4' });
       const fileName = 'Video record.mp4';
@@ -92,6 +91,15 @@ const VideoMessageRecorder = (props) => {
     handleMount();
   }, [handleMount]);
 
+  const attachPreview = useCallback(
+    (video) => {
+      if (video) video.srcObject = preview;
+    },
+    [preview]
+  );
+
+  useEffect(() => () => clearInterval(recordingInterval), [recordingInterval]);
+
   const startRecordingInterval = () => {
     const startTime = new Date();
     setRecordingInterval(
@@ -111,9 +119,6 @@ const VideoMessageRecorder = (props) => {
   };
 
   const stopRecordingInterval = () => {
-    if (recordingInterval) {
-      clearInterval(recordingInterval);
-    }
     setRecordingInterval(null);
   };
 
@@ -122,9 +127,18 @@ const VideoMessageRecorder = (props) => {
     setTime('00:00');
   };
 
-  const openWindowToRecord = () => {
-    startCameraAndMic();
-    setRecordState('preview');
+  const openWindowToRecord = async () => {
+    if (disabled) return;
+    try {
+      const stream = await startCameraAndMic();
+      if (stream) setPreview(stream);
+    } catch {
+      dispatchToastMessage({
+        type: 'error',
+        message:
+          'Check your camera and microphone and allow access to both devices.',
+      });
+    }
   };
 
   const handleStartRecording = () => {
@@ -151,22 +165,23 @@ const VideoMessageRecorder = (props) => {
     deleteRecordingInterval();
     deleteRecording();
     stopCameraAndMic();
-    setRecordState('idle');
+    setPreview(null);
     setIsSendDisabled(true);
   };
 
   const closeWindowStopRecord = () => {
+    setIsRecording(false);
     stopRecording();
     deleteRecordingInterval();
     deleteRecording();
     stopCameraAndMic();
-    setRecordState('idle');
+    setPreview(null);
     setIsSendDisabled(true);
   };
 
   return (
     <>
-      {state === 'idle' &&
+      {!preview &&
         (displayName ? (
           <Box
             key="video"
@@ -190,21 +205,17 @@ const VideoMessageRecorder = (props) => {
           </Tooltip>
         ))}
 
-      {state === 'preview' && (
+      {preview && (
         <>
           <ActionButton ghost square>
             <Icon size="1.25rem" name="disabled-recorder" />
           </ActionButton>
-          <Modal
-            open={state === 'preview'}
-            onClose={closeWindowStopRecord}
-            css={styles.modal}
-          >
+          <Modal open onClose={closeWindowStopRecord} css={styles.modal}>
             <video
               muted
               autoPlay
               playsInline
-              ref={videoRef}
+              ref={attachPreview}
               css={css`
                 object-fit: cover;
                 width: 100%;
