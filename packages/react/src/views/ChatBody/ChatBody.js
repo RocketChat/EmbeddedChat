@@ -31,6 +31,7 @@ import LoginForm from '../LoginForm/LoginForm';
 import ThreadMessageList from '../Thread/ThreadMessageList';
 import RecentMessageButton from './RecentMessageButton';
 import useFetchChatData from '../../hooks/useFetchChatData';
+import useLoadMissedMessages from '../../hooks/useLoadMissedMessages';
 import { getChatbodyStyles } from './ChatBody.styles';
 import UiKitModal from '../ModalBlock/uiKit/UiKitModal';
 import useUiKitStore from '../../store/uiKitStore';
@@ -99,6 +100,7 @@ const ChatBody = ({
 
   const { getMessagesAndRoles, fetchAndSetPermissions, permissionsRef } =
     useFetchChatData(showRoles);
+  useLoadMissedMessages(setHasMoreMessages);
 
   const getThreadMessages = useCallback(async () => {
     if (isUserAuthenticated && threadMainMessage?._id) {

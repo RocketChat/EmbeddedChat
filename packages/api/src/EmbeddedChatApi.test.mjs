@@ -23,7 +23,7 @@ function attachConnectStubs(api, overrides = {}) {
   api.sdk = {
     connection: { connect: async () => {}, close: () => {} },
     account: { loginWithToken: async () => {} },
-    stream: () => ({ stop: () => {} }),
+    stream: () => ({ stop: () => {}, onChange: () => {} }),
     ...overrides.sdk,
   };
   api.auth = {
@@ -38,6 +38,7 @@ function attachConnectStubs(api, overrides = {}) {
   api.onMessageDeleteCallbacks = [];
   api.onTypingStatusCallbacks = [];
   api.onRoomUpdateCallbacks = [];
+  api.onReconnectCallbacks = [];
 }
 
 describe("EmbeddedChatApi channel routing (#1031)", () => {
@@ -185,7 +186,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         account: { loginWithToken: async () => {} },
         stream: (name) => {
           streams.push(name);
-          return { stop: () => {} };
+          return { stop: () => {}, onChange: () => {} };
         },
       },
     });
@@ -216,7 +217,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         account: { loginWithToken: async () => {} },
         stream: (name) => {
           streams.push(name);
-          return { stop: () => {} };
+          return { stop: () => {}, onChange: () => {} };
         },
       },
     });
@@ -249,7 +250,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         account: { loginWithToken: async () => {} },
         stream: (name) => {
           streams.push(name);
-          return { stop: () => {} };
+          return { stop: () => {}, onChange: () => {} };
         },
       },
     });
@@ -282,7 +283,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
           close: () => {},
         },
         account: { loginWithToken: async () => {} },
-        stream: () => ({ stop: () => {} }),
+        stream: () => ({ stop: () => {}, onChange: () => {} }),
       },
     });
 
@@ -318,7 +319,7 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
         account: { loginWithToken: async () => {} },
         stream: (name) => {
           streams.push(name);
-          return { stop: () => {} };
+          return { stop: () => {}, onChange: () => {} };
         },
       },
     });
@@ -336,5 +337,36 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     secondConnect.resolve();
     await p2;
     assert.ok(streams.length > 0);
+  });
+
+  it("reports a reconnect only when the current room subscription is ready again", async () => {
+    let fireRoomChange;
+    const api = createTestApi(async () => ({ success: true }));
+    attachConnectStubs(api, {
+      sdk: {
+        connection: { connect: async () => {}, close: () => {} },
+        account: { loginWithToken: async () => {} },
+        stream: (name) => ({
+          stop: () => {},
+          onChange: (callback) => {
+            if (name === "room-messages") fireRoomChange = callback;
+          },
+        }),
+      },
+    });
+    let reconnects = 0;
+    await api.addReconnectListener(() => {
+      reconnects += 1;
+    });
+    await api.connect(true);
+
+    fireRoomChange({ msg: "ready" });
+    assert.equal(reconnects, 0);
+    fireRoomChange({ msg: "ready" });
+    assert.equal(reconnects, 1);
+
+    await api.close();
+    fireRoomChange({ msg: "ready" });
+    assert.equal(reconnects, 1);
   });
 });
