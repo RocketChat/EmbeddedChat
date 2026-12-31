@@ -3,6 +3,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useState,
   useRef,
 } from 'react';
@@ -53,6 +54,11 @@ const ChatBody = ({
   const [isOverflowing, setIsOverflowing] = useState(false);
   const [firstUnreadMessageId, setFirstUnreadMessageId] = useState(null);
   const pendingFirstUnreadRef = useRef(null);
+  const mainScrollTopRef = useRef(null);
+  const wasAtBottomRef = useRef(true);
+  const wasThreadOpenRef = useRef(false);
+  const isThreadOpenRef = useRef(false);
+  const restoringScrollRef = useRef(false);
   const { RCInstance, ECOptions } = useContext(RCContext);
   const showAnnouncement = ECOptions?.showAnnouncement;
   const messages = useMessageStore((state) => state.messages);
@@ -177,6 +183,9 @@ const ChatBody = ({
   ]);
 
   useEffect(() => {
+    mainScrollTopRef.current = null;
+    wasAtBottomRef.current = true;
+    wasThreadOpenRef.current = false;
     if (isUserAuthenticated) {
       getMessagesAndRoles();
       setHasMoreMessages(true);
@@ -216,15 +225,24 @@ const ChatBody = ({
   };
 
   const handleScroll = useCallback(async () => {
+    if (isThreadOpenRef.current) {
+      return;
+    }
+
     if (messageListRef && messageListRef.current) {
-      setScrollPosition(messageListRef.current.scrollTop);
-      setIsUserScrolledUp(
-        messageListRef.current.scrollTop + messageListRef.current.clientHeight <
-          messageListRef.current.scrollHeight
-      );
+      const { scrollTop, clientHeight, scrollHeight } = messageListRef.current;
+
+      if (!restoringScrollRef.current) {
+        mainScrollTopRef.current = scrollTop;
+        wasAtBottomRef.current = scrollTop + clientHeight >= scrollHeight - 1;
+      }
+
+      setScrollPosition(scrollTop);
+      setIsUserScrolledUp(scrollTop + clientHeight < scrollHeight);
 
       if (
-        messageListRef.current.scrollTop === 0 &&
+        !restoringScrollRef.current &&
+        scrollTop === 0 &&
         !loadingOlderMessages &&
         hasMoreMessages &&
         (isUserAuthenticatedRef.current || anonymousMode)
@@ -245,8 +263,15 @@ const ChatBody = ({
             setMessagesOffset(offset + olderMessages.messages.length);
 
             requestAnimationFrame(() => {
+              if (isThreadOpenRef.current || !messageListRef.current) {
+                return;
+              }
               const newScrollHeight = messageList.scrollHeight;
               messageList.scrollTop = newScrollHeight - previousScrollHeight;
+              mainScrollTopRef.current = messageList.scrollTop;
+              wasAtBottomRef.current =
+                messageList.scrollTop + messageList.clientHeight >=
+                newScrollHeight - 1;
             });
           } else {
             setHasMoreMessages(false);
@@ -261,7 +286,7 @@ const ChatBody = ({
     }
 
     const isAtBottom = messageListRef?.current?.scrollTop === 0;
-    if (isAtBottom) {
+    if (!restoringScrollRef.current && isAtBottom) {
       setPopupVisible(false);
       setIsUserScrolledUp(false);
       setOtherUserMessage(false);
@@ -307,11 +332,51 @@ const ChatBody = ({
     }
   };
 
+  useLayoutEffect(() => {
+    const wasThreadOpen = wasThreadOpenRef.current;
+    wasThreadOpenRef.current = isThreadOpen;
+    isThreadOpenRef.current = isThreadOpen;
+
+    const el = messageListRef?.current;
+    if (!el) {
+      return undefined;
+    }
+
+    if (wasThreadOpen && !isThreadOpen) {
+      restoringScrollRef.current = true;
+      if (wasAtBottomRef.current) {
+        el.scrollTop = el.scrollHeight;
+        mainScrollTopRef.current = el.scrollTop;
+      } else if (mainScrollTopRef.current !== null) {
+        el.scrollTop = mainScrollTopRef.current;
+      }
+
+      setScrollPosition(el.scrollTop);
+      setIsUserScrolledUp(el.scrollTop + el.clientHeight < el.scrollHeight);
+
+      const rafId = requestAnimationFrame(() => {
+        restoringScrollRef.current = false;
+      });
+      return () => cancelAnimationFrame(rafId);
+    }
+
+    return undefined;
+  }, [isThreadOpen, messageListRef]);
+
   useEffect(() => {
-    if (messageListRef.current) {
+    if (!isThreadOpenRef.current && messageListRef.current) {
+      const el = messageListRef.current;
+      el.scrollTop = el.scrollHeight;
+      mainScrollTopRef.current = el.scrollTop;
+      wasAtBottomRef.current = true;
+    }
+  }, [messages, channelCatchUps, messageListRef]);
+
+  useEffect(() => {
+    if (isThreadOpenRef.current && messageListRef.current) {
       messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
     }
-  }, [messages, channelCatchUps, threadCatchUps]);
+  }, [threadCatchUps, messageListRef]);
 
   useEffect(() => {
     checkOverflow();
