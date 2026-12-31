@@ -13,6 +13,21 @@ export const ImageBlockStyles = {
     overflow: hidden;
   `,
 
+  imageError: (width, height) => css`
+    box-shadow: 0 0 0px 1px rgba(204, 204, 204, 38%);
+    background-color: rgba(204, 204, 204, 20%);
+    width: ${String(width)}px;
+    height: ${String(height)}px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.75rem;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: 0.85rem;
+    overflow: hidden;
+  `,
+
   imageBlock: (alignment) => css`
     display: flex;
     flex-direction: column;

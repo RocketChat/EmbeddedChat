@@ -8,17 +8,37 @@ import {
 import { ImageBlockStyles as styles } from './blocks.styles';
 
 const maxSize = 360;
+const defaultSize = {
+  width: maxSize,
+  height: (maxSize * 9) / 21,
+};
 
-const fetchImageState = (img) => {
+const fetchImageState = (img, hasError = false) => {
+  if (hasError) {
+    return {
+      loading: false,
+      error: true,
+      ...defaultSize,
+    };
+  }
+
   if (!img.complete) {
     return {
       loading: true,
-      width: maxSize,
-      height: (maxSize * 9) / 21,
+      error: false,
+      ...defaultSize,
     };
   }
 
   const { naturalWidth, naturalHeight } = img;
+
+  if (!naturalWidth || !naturalHeight) {
+    return {
+      loading: false,
+      error: true,
+      ...defaultSize,
+    };
+  }
 
   const scaleRatio =
     naturalWidth > naturalHeight
@@ -27,6 +47,7 @@ const fetchImageState = (img) => {
 
   return {
     loading: false,
+    error: false,
     width: naturalWidth * scaleRatio,
     height: naturalHeight * scaleRatio,
   };
@@ -35,31 +56,64 @@ const fetchImageState = (img) => {
 const ImageBlock = ({ className, block, surfaceRenderer }) => {
   const { classNames, styleOverrides } = useComponentOverrides('ImageBlock');
 
-  const [{ loading, width, height }, setState] = useState(() => {
+  const [{ loading, error, width, height }, setState] = useState(() => {
+    if (!block?.imageUrl) {
+      return {
+        loading: false,
+        error: true,
+        ...defaultSize,
+      };
+    }
     const img = document.createElement('img');
     img.src = block.imageUrl;
     return fetchImageState(img);
   });
 
   useEffect(() => {
+    if (!block?.imageUrl) {
+      setState({
+        loading: false,
+        error: true,
+        ...defaultSize,
+      });
+      return undefined;
+    }
+
+    let active = true;
     const img = document.createElement('img');
 
     const handleLoad = () => {
+      if (!active) return;
       setState(fetchImageState(img));
     };
 
+    const handleError = () => {
+      if (!active) return;
+      setState(fetchImageState(img, true));
+    };
+
     img.addEventListener('load', handleLoad);
+    img.addEventListener('error', handleError);
     img.src = block.imageUrl;
 
     if (img.complete) {
       img.removeEventListener('load', handleLoad);
+      img.removeEventListener('error', handleError);
       setState(fetchImageState(img));
+    } else {
+      setState({
+        loading: true,
+        error: false,
+        ...defaultSize,
+      });
     }
 
     return () => {
+      active = false;
       img.removeEventListener('load', handleLoad);
+      img.removeEventListener('error', handleError);
     };
-  }, [block.imageUrl]);
+  }, [block?.imageUrl]);
 
   return (
     <Box
@@ -79,6 +133,16 @@ const ImageBlock = ({ className, block, surfaceRenderer }) => {
         )}
         {loading ? (
           <Skeleton variant="rect" width={width} height={height} />
+        ) : error ? (
+          <Box
+            css={styles.imageError(width, height)}
+            width={width}
+            height={height}
+            role="img"
+            aria-label={block.altText || 'Image failed to load'}
+          >
+            {block.altText || 'Image failed to load'}
+          </Box>
         ) : (
           <Box
             css={styles.image(block.imageUrl, width, height)}
