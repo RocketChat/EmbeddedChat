@@ -1,13 +1,23 @@
 import JSON5 from 'json5';
 
+const isPlainObject = (val) =>
+  val !== null && typeof val === 'object' && !Array.isArray(val);
+
 export const overrideECProps = (prevConfig, remoteConfig) => {
   if (!remoteConfig || Object.keys(remoteConfig).length === 0) {
     return prevConfig;
   }
 
-  const parseThemeString = (str) => {
+  const parseTheme = (themeValue) => {
+    if (isPlainObject(themeValue)) {
+      return themeValue;
+    }
+    if (typeof themeValue !== 'string') {
+      return null;
+    }
     try {
-      return JSON5.parse(str);
+      const parsed = JSON5.parse(themeValue);
+      return isPlainObject(parsed) ? parsed : null;
     } catch (e) {
       console.error('Failed to parse theme: ', e);
       return null;
@@ -17,16 +27,15 @@ export const overrideECProps = (prevConfig, remoteConfig) => {
   const updatedConfig = {
     ...prevConfig,
     ...Object.keys(remoteConfig).reduce((acc, key) => {
-      if (remoteConfig[key] !== '') {
+      const value = remoteConfig[key];
+      if (value !== '' && value !== undefined) {
         if (key === 'theme') {
-          const parsedTheme = parseThemeString(remoteConfig[key]);
+          const parsedTheme = parseTheme(value);
           if (parsedTheme) {
             acc[key] = parsedTheme;
-          } else {
-            acc[key] = prevConfig[key];
           }
         } else {
-          acc[key] = remoteConfig[key];
+          acc[key] = value;
         }
       }
       return acc;
