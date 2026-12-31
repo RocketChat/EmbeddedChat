@@ -9,8 +9,11 @@ import UnOrderedListBlock from './blocks/UnOrderedListBlock';
 import QuoteBlock from './blocks/QuoteBlock';
 import TaskListBlock from './blocks/TaskListBlock';
 
-const Markup = ({ tokens }) =>
-  tokens.map((token, index) => {
+const Markup = ({ tokens }) => {
+  if (!Array.isArray(tokens)) {
+    return null;
+  }
+  return tokens.map((token, index) => {
     switch (token.type) {
       case 'PARAGRAPH':
         return <ParagraphBlock key={index} contents={token.value} />;
@@ -49,6 +52,7 @@ const Markup = ({ tokens }) =>
         return null;
     }
   });
+};
 
 export default Markup;
 Markup.propTypes = {

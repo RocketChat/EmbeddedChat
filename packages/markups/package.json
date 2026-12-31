@@ -20,6 +20,7 @@
         "format": "prettier --write 'src/' ",
         "format:check": "prettier --check 'src/' ",
         "lint": "eslint 'src/**/*.js'",
+        "test": "node run-tests.mjs",
         "lint:fix": "eslint 'src/**/*.js' --fix"
     },
     "author": "",
