@@ -3,7 +3,8 @@ export const getRCAuthorizeURL = (
   redirectUri: string,
   clientId: string
 ) => {
-  const url = new URL(`oauth/authorize`, host);
+  const normalizedHost = host.endsWith("/") ? host : `${host}/`;
+  const url = new URL("oauth/authorize", normalizedHost);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", redirectUri);
