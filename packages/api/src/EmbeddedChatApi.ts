@@ -71,6 +71,30 @@ export default class EmbeddedChatApi {
     this.auth.onAuthChange(this._authListener);
   }
 
+  private async _parseRestResponse(response: Response) {
+    const rawText = await response.text();
+    let parsed: any = null;
+    if (rawText) {
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        parsed = null;
+      }
+    }
+
+    if (!response.ok) {
+      const detail =
+        parsed?.error ||
+        parsed?.message ||
+        rawText.trim() ||
+        response.statusText ||
+        "Request failed";
+      throw new Error(`HTTP ${response.status}: ${detail}`);
+    }
+
+    return parsed ?? { success: true };
+  }
+
   private async _restRequest(
     endpoint: string,
     method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
@@ -82,14 +106,14 @@ export default class EmbeddedChatApi {
       options.body = typeof body === "string" ? body : JSON.stringify(body);
     }
     const response = await this.sdk.rest.send(endpoint, method, options);
-    return response.json();
+    return this._parseRestResponse(response);
   }
 
   private async _restUpload(endpoint: string, formData: FormData) {
     const response = await this.sdk.rest.send(endpoint, "POST", {
       body: formData,
     });
-    return response.json();
+    return this._parseRestResponse(response);
   }
 
   setAuth(auth: RocketChatAuth) {
