@@ -71,28 +71,36 @@ export default class EmbeddedChatApi {
     this.auth.onAuthChange(this._authListener);
   }
 
-  private async _parseRestResponse(response: Response) {
+  private async _parseRestResponse(response: Response, endpoint: string) {
     const rawText = await response.text();
+    const trimmed = rawText.trim();
     let parsed: any = null;
-    if (rawText) {
+    let parseFailed = false;
+    if (trimmed) {
       try {
-        parsed = JSON.parse(rawText);
+        parsed = JSON.parse(trimmed);
       } catch {
-        parsed = null;
+        parseFailed = true;
       }
     }
-
     if (!response.ok) {
-      const detail =
-        parsed?.error ||
-        parsed?.message ||
-        rawText.trim() ||
-        response.statusText ||
-        "Request failed";
-      throw new Error(`HTTP ${response.status}: ${detail}`);
+      const detail = parsed?.error || parsed?.message || trimmed || response.statusText || "Request failed";
+      const err: any = new Error("HTTP " + response.status + ": " + detail);
+      err.status = response.status;
+      if (parsed && typeof parsed === "object") {
+        Object.assign(err, parsed);
+      }
+      throw err;
     }
-
-    return parsed ?? { success: true };
+    if (!trimmed) {
+      return { success: true };
+    }
+    if (parseFailed) {
+      const err: any = new Error("Invalid JSON response for " + endpoint);
+      err.status = response.status;
+      throw err;
+    }
+    return parsed;
   }
 
   private async _restRequest(
