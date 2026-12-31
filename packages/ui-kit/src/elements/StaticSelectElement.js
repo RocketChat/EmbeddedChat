@@ -4,16 +4,16 @@ import { StaticSelect } from '@embeddedchat/ui-elements';
 import { useUiKitState } from '../hooks/useUiKitState';
 import { fromTextObjectToString } from '../utils/fromTextObjectToString';
 
-const StaticSelectElement = ({ block, context, surfaceRenderer }) => {
+const StaticSelectElement = ({ block, context }) => {
   const [{ loading, value }, action] = useUiKitState(block, context);
 
   const options = useMemo(
     () =>
-      block.options.map((option, i) => ({
+      block.options.map((option) => ({
         value: option.value,
-        label: fromTextObjectToString(surfaceRenderer, option.text, i) ?? '',
+        label: fromTextObjectToString(option.text) ?? '',
       })),
-    [block.options, surfaceRenderer]
+    [block.options]
   );
 
   const handleSelect = useCallback(
@@ -27,11 +27,7 @@ const StaticSelectElement = ({ block, context, surfaceRenderer }) => {
       value={value}
       options={options}
       disabled={loading}
-      placeholder={fromTextObjectToString(
-        surfaceRenderer,
-        block.placeholder,
-        0
-      )}
+      placeholder={fromTextObjectToString(block.placeholder)}
       onSelect={handleSelect}
     />
   );

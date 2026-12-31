@@ -3,14 +3,14 @@ import { Menu } from '@embeddedchat/ui-elements';
 import { useUiKitState } from '../hooks/useUiKitState';
 import { fromTextObjectToString } from '../utils/fromTextObjectToString';
 
-const OverflowElement = ({ block, context, surfaceRenderer }) => {
+const OverflowElement = ({ block, context }) => {
   const [{ loading }, action] = useUiKitState(block, context);
 
   const options = useMemo(
     () =>
-      block.options.map(({ value, text, url }, i) => ({
+      block.options.map(({ value, text, url }) => ({
         id: value,
-        label: fromTextObjectToString(surfaceRenderer, text, i) ?? '',
+        label: fromTextObjectToString(text) ?? '',
         icon: undefined,
         action: () => {
           if (url) {
@@ -19,7 +19,7 @@ const OverflowElement = ({ block, context, surfaceRenderer }) => {
           action({ target: { value: String(value) } });
         },
       })),
-    [action, block.options, surfaceRenderer]
+    [action, block.options]
   );
 
   return (

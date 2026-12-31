@@ -3,7 +3,7 @@ import { Input } from '@embeddedchat/ui-elements';
 import { useUiKitState } from '../hooks/useUiKitState';
 import { fromTextObjectToString } from '../utils/fromTextObjectToString';
 
-const PlainTextInputElement = ({ block, context, surfaceRenderer }) => {
+const PlainTextInputElement = ({ block, context }) => {
   const [{ loading, value = '', error }, action] = useUiKitState(
     block,
     context
@@ -22,7 +22,7 @@ const PlainTextInputElement = ({ block, context, surfaceRenderer }) => {
         onChange={action}
         placeholder={
           block.placeholder
-            ? fromTextObjectToString(surfaceRenderer, block.placeholder, 0)
+            ? fromTextObjectToString(block.placeholder)
             : undefined
         }
       />
@@ -39,7 +39,7 @@ const PlainTextInputElement = ({ block, context, surfaceRenderer }) => {
       onChange={action}
       placeholder={
         block.placeholder
-          ? fromTextObjectToString(surfaceRenderer, block.placeholder, 0)
+          ? fromTextObjectToString(block.placeholder)
           : undefined
       }
     />
