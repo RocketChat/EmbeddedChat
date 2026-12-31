@@ -2,7 +2,6 @@ import React, { useContext } from 'react';
 import { format } from 'date-fns';
 import {
   Box,
-  Avatar,
   ActionButton,
   Icon,
   useComponentOverrides,
@@ -12,6 +11,7 @@ import RCContext from '../../context/RCInstance';
 import { useMessageStore } from '../../store';
 import getQuoteMessageStyles from './QuoteMessage.styles';
 import Attachment from '../AttachmentHandler/Attachment';
+import QuoteAuthor from '../AttachmentHandler/QuoteAuthor';
 import FileAttachment from '../AttachmentHandler/TextAttachment';
 import { Markdown } from '../Markdown';
 
@@ -34,6 +34,11 @@ const QuoteMessage = ({ className = '', style = {}, message }) => {
   );
 
   const { classNames, styleOverrides } = useComponentOverrides('QuoteMessage');
+  const authorUsername =
+    message?.u?.username || message?.username || message?.author_name || '';
+  const authorAvatarUrl = authorUsername
+    ? getUserAvatarUrl(authorUsername)
+    : '';
   return (
     <Box
       className={`ec-quote-msg ${className} ${classNames}`}
@@ -50,12 +55,14 @@ const QuoteMessage = ({ className = '', style = {}, message }) => {
         </ActionButton>
       </Box>
       <Box css={styles.avatarContainer}>
-        <Avatar
-          url={getUserAvatarUrl(message?.u.username)}
-          alt="avatar"
-          size="1.5em"
+        <QuoteAuthor
+          avatarUrl={authorAvatarUrl}
+          avatarSize="1.5em"
+          gap="0.5rem"
+          user={message?.u}
+          username={authorUsername}
+          label={authorUsername}
         />
-        <Box>{message?.u.username}</Box>
         <Box>{format(new Date(message.ts), 'h:mm a')}</Box>
       </Box>
       <Box css={styles.message}>

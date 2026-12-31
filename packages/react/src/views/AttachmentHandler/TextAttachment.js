@@ -2,9 +2,10 @@ import React, { useState, useContext } from 'react';
 import { format } from 'date-fns';
 import { css } from '@emotion/react';
 import PropTypes from 'prop-types';
-import { Box, Avatar, useTheme, Icon } from '@embeddedchat/ui-elements';
+import { Box, useTheme, Icon } from '@embeddedchat/ui-elements';
 import { parse } from '@rocket.chat/message-parser';
 import AttachmentMetadata from './AttachmentMetadata';
+import QuoteAuthor from './QuoteAuthor';
 import RCContext from '../../context/RCInstance';
 import { Markdown } from '../Markdown';
 import AudioAttachment from './AudioAttachment';
@@ -22,9 +23,16 @@ const FileAttachment = ({
   const { theme, mode } = useTheme();
   const [isExpanded, setIsExpanded] = useState(true);
 
-  const getUserAvatarUrl = (icon) => {
+  const getUserAvatarUrl = (icon, authorName) => {
     const instanceHost = RCInstance.getHost();
-    return `${instanceHost}${icon}`;
+    if (icon) {
+      return `${instanceHost}${icon}`;
+    }
+    const cleanName =
+      typeof authorName === 'string'
+        ? authorName.replace(/^@/, '').trim()
+        : '';
+    return cleanName ? `${instanceHost}/avatar/${cleanName}` : '';
   };
 
   const toggleExpanded = () => {
@@ -126,12 +134,14 @@ const FileAttachment = ({
               variantStyles.textUserInfo,
             ]}
           >
-            <Avatar
-              url={getUserAvatarUrl(attachment?.author_icon)}
-              alt="avatar"
-              size="1.2em"
+            <QuoteAuthor
+              avatarUrl={getUserAvatarUrl(
+                attachment?.author_icon,
+                attachment?.author_name
+              )}
+              avatarSize="1.2em"
+              username={attachment?.author_name}
             />
-            <Box>@{attachment?.author_name}</Box>
             {getTimeString(attachment?.ts) && (
               <Box
                 onClick={() => handleQuoteClick(attachment)}
@@ -369,12 +379,14 @@ const FileAttachment = ({
                 >
                   {nestedAttachment?.author_name && (
                     <>
-                      <Avatar
-                        url={getUserAvatarUrl(nestedAttachment?.author_icon)}
-                        alt="avatar"
-                        size="1.2em"
+                      <QuoteAuthor
+                        avatarUrl={getUserAvatarUrl(
+                          nestedAttachment?.author_icon,
+                          nestedAttachment?.author_name
+                        )}
+                        avatarSize="1.2em"
+                        username={nestedAttachment?.author_name}
                       />
-                      <Box>@{nestedAttachment?.author_name}</Box>
                       {getTimeString(nestedAttachment?.ts) && (
                         <Box
                           onClick={() => handleQuoteClick(nestedAttachment)}
