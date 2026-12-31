@@ -43,8 +43,8 @@ const useSearchMentionUser = (
             .toLowerCase();
           const filteredMentionMembers = members.filter(
             (member) =>
-              member.name.toLowerCase().includes(query) ||
-              member.username.toLowerCase().includes(query)
+              member?.name?.toLowerCase().includes(query) ||
+              member?.username?.toLowerCase().includes(query)
           );
 
           setFilteredMembers(filteredMentionMembers);
