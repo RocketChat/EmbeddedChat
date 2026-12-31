@@ -24,14 +24,13 @@ export class OpenAIAdapter extends BaseAIAdapter {
   constructor(config: OpenAIConfig) {
     super();
     this.config = {
-      apiKey: "",
-      model: "gpt-4o",
-      maxTokens: 500,
-      baseUrl: "https://api.openai.com/v1",
-      headers: {},
-      assistantUsername: "",
-      tasks: {},
-      ...config,
+      apiKey: config?.apiKey ?? "",
+      model: config?.model ?? "gpt-4o",
+      maxTokens: config?.maxTokens ?? 500,
+      baseUrl: config?.baseUrl ?? "https://api.openai.com/v1",
+      headers: config?.headers ?? {},
+      assistantUsername: config?.assistantUsername ?? "",
+      tasks: config?.tasks ?? {},
     };
   }
 

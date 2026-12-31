@@ -18,13 +18,12 @@ export class GeminiAdapter extends BaseAIAdapter {
   constructor(config: GeminiConfig) {
     super();
     this.config = {
-      apiKey: "",
-      model: "gemini-2.0-flash",
-      baseUrl: "https://generativelanguage.googleapis.com",
-      headers: {},
-      assistantUsername: "",
-      tasks: {},
-      ...config,
+      apiKey: config?.apiKey ?? "",
+      model: config?.model ?? "gemini-2.0-flash",
+      baseUrl: config?.baseUrl ?? "https://generativelanguage.googleapis.com",
+      headers: config?.headers ?? {},
+      assistantUsername: config?.assistantUsername ?? "",
+      tasks: config?.tasks ?? {},
     };
   }
 

@@ -22,12 +22,11 @@ export class OllamaAdapter extends BaseAIAdapter {
   constructor(config: OllamaConfig = {}) {
     super();
     this.config = {
-      baseUrl: "http://localhost:11434",
-      model: "llama3",
-      headers: {},
-      assistantUsername: "",
-      tasks: {},
-      ...config,
+      baseUrl: config?.baseUrl ?? "http://localhost:11434",
+      model: config?.model ?? "llama3",
+      headers: config?.headers ?? {},
+      assistantUsername: config?.assistantUsername ?? "",
+      tasks: config?.tasks ?? {},
     };
   }
 
