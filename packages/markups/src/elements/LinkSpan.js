@@ -6,26 +6,47 @@ import StrikeSpan from './StrikeSpan';
 import ItalicSpan from './ItalicSpan';
 import BoldSpan from './BoldSpan';
 
+const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+export const sanitizeHref = (href) => {
+  if (typeof href !== 'string') {
+    return null;
+  }
+  const trimmed = href.trim();
+  if (!trimmed) {
+    return null;
+  }
+  if (/^(?:\/(?!\/)|\.\/?|\.\.\/?|#)/.test(trimmed)) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return SAFE_PROTOCOLS.has(parsed.protocol) ? trimmed : null;
+  } catch {
+    return null;
+  }
+};
+
 const getBaseURI = () => {
+  if (typeof document === 'undefined') {
+    return '';
+  }
   if (document.baseURI) {
     return document.baseURI;
   }
 
-  // Should be exactly one tag:
-  //   https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
   const base = document.getElementsByTagName('base');
-
-  // Return location from BASE tag.
   if (base.length > 0) {
     return base[0].href;
   }
 
-  // Else use implementation of documentURI:
-  //   http://www.w3.org/TR/DOM-Level-3-Core/core.html#Node3-baseURI
-  return document.URL;
+  return document.URL || '';
 };
 
-const isExternal = (href) => href.indexOf(getBaseURI()) !== 0;
+const isExternal = (href) => {
+  const baseURI = getBaseURI();
+  return !baseURI || href.indexOf(baseURI) !== 0;
+};
 
 const LinkSpan = ({ href, label }) => {
   const { theme } = useTheme();
@@ -56,11 +77,16 @@ const LinkSpan = ({ href, label }) => {
     return labelElements;
   }, [label]);
 
-  if (isExternal(href)) {
+  const safeHref = sanitizeHref(href);
+  if (!safeHref) {
+    return <span>{contents}</span>;
+  }
+
+  if (isExternal(safeHref)) {
     return (
       <a
-        href={href}
-        title={href}
+        href={safeHref}
+        title={safeHref}
         style={{
           color:
             mode === 'light'
@@ -76,8 +102,8 @@ const LinkSpan = ({ href, label }) => {
   }
   return (
     <a
-      href={href}
-      title={href}
+      href={safeHref}
+      title={safeHref}
       style={{
         color:
           mode === 'light' ? theme.colors.info : theme.colors.warningForeground,
