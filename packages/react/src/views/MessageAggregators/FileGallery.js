@@ -1,4 +1,10 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, {
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+} from 'react';
 import { useComponentOverrides } from '@embeddedchat/ui-elements';
 import { useChannelStore, useMessageStore } from '../../store';
 import { useRCContext } from '../../context/RCInstance';
@@ -44,17 +50,24 @@ const FileGallery = () => {
     const requestId = requestSequence.current;
 
     const fetchFiles = async () => {
-      const typeGroup = selectedFilter === 'all' ? '' : selectedFilter;
-      const res = await RCInstance.getAllFiles(isChannelPrivate, typeGroup);
-      if (requestId !== requestSequence.current) return;
+      try {
+        const typeGroup = selectedFilter === 'all' ? '' : selectedFilter;
+        const res = await RCInstance.getAllFiles(isChannelPrivate, typeGroup);
+        if (requestId !== requestSequence.current) return;
 
-      if (Array.isArray(res?.files)) {
-        const sortedFiles = [...res.files].sort(
-          (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
-        );
-        setFiles(sortedFiles);
+        if (Array.isArray(res?.files)) {
+          const sortedFiles = [...res.files].sort(
+            (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
+          );
+          setFiles(sortedFiles);
+        }
+      } catch (error) {
+        console.error('Error fetching files:', error);
+      } finally {
+        if (requestId === requestSequence.current) {
+          setIsFetching(false);
+        }
       }
-      setIsFetching(false);
     };
     fetchFiles();
 
@@ -69,6 +82,16 @@ const FileGallery = () => {
     setFiles([]);
     setSelectedFilter(val);
   };
+
+  const handleDeleteFile = useCallback((deletedFile) => {
+    if (!deletedFile?._id) return;
+
+    requestSequence.current += 1;
+    setFiles((prevFiles) =>
+      prevFiles.filter((file) => file._id !== deletedFile._id)
+    );
+    setIsFetching(false);
+  }, []);
 
   return (
     <MessageAggregator
@@ -91,6 +114,7 @@ const FileGallery = () => {
       type="file"
       searchFiltered={filteredFiles}
       viewType={viewType}
+      onDeleteFile={handleDeleteFile}
     />
   );
 };

@@ -21,11 +21,13 @@ jest.mock('./common/MessageAggregator', () => ({
 }));
 
 const image = {
+  _id: 'file-1',
   name: 'photo.png',
   path: '/photo.png',
   uploadedAt: '2026-11-20T00:00:00Z',
 };
 const pdf = {
+  _id: 'file-2',
   name: 'document.pdf',
   path: '/document.pdf',
   uploadedAt: '2026-11-21T00:00:00Z',
@@ -98,5 +100,34 @@ describe('File Gallery file-type filter', () => {
 
     expect(props().filterProps.value).toBe('image');
     expect(props().searchFiltered).toEqual([image]);
+  });
+
+  test('removes deleted file immediately via onDeleteFile', async () => {
+    await renderGallery();
+    expect(props().searchFiltered).toEqual([pdf, image]);
+
+    await act(async () => props().onDeleteFile(image));
+    expect(props().searchFiltered).toEqual([pdf]);
+  });
+
+  test('ignores stale getAllFiles response after deletion', async () => {
+    let resolveStaleRefresh;
+    await renderGallery();
+    expect(props().searchFiltered).toEqual([pdf, image]);
+
+    getAllFiles.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStaleRefresh = resolve;
+        })
+    );
+    messages = [{ _id: 'message-2', msg: 'Trigger background refresh' }];
+    await renderGallery();
+
+    await act(async () => props().onDeleteFile(image));
+    expect(props().searchFiltered).toEqual([pdf]);
+
+    await act(async () => resolveStaleRefresh({ files: [image, pdf] }));
+    expect(props().searchFiltered).toEqual([pdf]);
   });
 });

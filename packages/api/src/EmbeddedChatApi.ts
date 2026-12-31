@@ -731,6 +731,17 @@ export default class EmbeddedChatApi {
     }
   }
 
+  async deleteFile(fileId: string): Promise<any> {
+    try {
+      return await this._restRequest("/v1/chat.delete", "POST", {
+        fileId,
+      });
+    } catch (err: any) {
+      console.error(err instanceof Error ? err.message : err);
+      return err;
+    }
+  }
+
   async updateMessage(msgId: string, text: string): Promise<any> {
     try {
       return await this._restRequest("/v1/chat.update", "POST", {
