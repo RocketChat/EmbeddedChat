@@ -1,92 +1,102 @@
 import { useState, useRef, useEffect } from 'react';
 
-function useUserMedia(constraints, videoRef) {
-  const [stream, setStream] = useState();
-  async function getStream(refresh = false) {
-    if (stream && !refresh) {
-      return stream;
-    }
-    const _stream = await navigator.mediaDevices.getUserMedia(constraints);
-    setStream(_stream);
-
-    // Optionally, set the stream as the srcObject of the video element
-    if (videoRef.current) {
-      videoRef.current.srcObject = _stream;
-    }
-
-    return _stream;
-  }
-  return { stream, getStream };
+function stopTracks(stream) {
+  stream?.getTracks().forEach((track) => track.stop());
 }
 
-export function useMediaRecorder({ constraints, onStop, videoRef }) {
+function useUserMedia(constraints) {
+  const stream = useRef(null);
+  const pending = useRef(false);
+
+  function releaseStream() {
+    pending.current = false;
+    stopTracks(stream.current);
+    stream.current = null;
+  }
+
+  useEffect(() => releaseStream, []);
+
+  async function getStream() {
+    if (pending.current || stream.current) return null;
+    pending.current = true;
+    try {
+      const media = await navigator.mediaDevices.getUserMedia(constraints);
+      // The recorder may have unmounted while the permission prompt was open.
+      if (!pending.current) {
+        stopTracks(media);
+        return null;
+      }
+      stream.current = media;
+      return media;
+    } catch (error) {
+      if (!pending.current) return null;
+      throw error;
+    } finally {
+      pending.current = false;
+    }
+  }
+
+  return { stream, getStream, releaseStream };
+}
+
+export function useMediaRecorder({ constraints, onStop }) {
   const [recorder, setRecorder] = useState();
-  const { getStream } = useUserMedia(constraints, videoRef);
+  const { getStream, releaseStream } = useUserMedia(constraints);
   const chunks = useRef([]);
 
   async function start() {
-    const stream = await getStream(constraints, true);
-    chunks.current = [];
-    const _recorder = new MediaRecorder(stream);
+    const stream = await getStream();
+    if (!stream) return false;
+    try {
+      chunks.current = [];
+      const _recorder = new MediaRecorder(stream);
 
-    const handleDataAvailable = (event) => {
-      chunks.current.push(event.data);
-    };
+      const handleDataAvailable = (event) => {
+        chunks.current.push(event.data);
+      };
 
-    const handleStop = () => {
-      onStop && onStop(chunks.current);
-      _recorder.removeEventListener('dataavailable', handleDataAvailable);
-      _recorder.removeEventListener('stop', handleStop);
-    };
+      const handleStop = () => {
+        onStop && onStop(chunks.current);
+        _recorder.removeEventListener('dataavailable', handleDataAvailable);
+        _recorder.removeEventListener('stop', handleStop);
+      };
 
-    _recorder.addEventListener('dataavailable', handleDataAvailable);
-    _recorder.addEventListener('stop', handleStop);
+      _recorder.addEventListener('dataavailable', handleDataAvailable);
+      _recorder.addEventListener('stop', handleStop);
 
-    _recorder.start();
-    setRecorder(_recorder);
+      _recorder.start();
+      setRecorder(_recorder);
+      return true;
+    } catch (error) {
+      releaseStream();
+      throw error;
+    }
   }
 
-  async function stop() {
-    if (recorder) {
-      if (recorder.state !== 'inactive') {
-        recorder.stop();
-      }
-      (await getStream()).getTracks().forEach((track) => track.stop());
+  function stop() {
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.stop();
     }
+    releaseStream();
   }
 
   return [start, stop];
 }
 
-export function useNewMediaRecorder({ constraints, videoRef, onStop }) {
-  const [stream, setStream] = useState();
-  const [isStreaming, setIsStreaming] = useState(false);
+export function useNewMediaRecorder({ constraints, onStop }) {
+  const { stream, getStream, releaseStream } = useUserMedia(constraints);
   const [recorder, setRecorder] = useState();
   const [recordingData, setRecordingData] = useState(null);
   const chunks = useRef([]);
 
-  async function startCameraAndMic() {
-    if (isStreaming) return;
-    try {
-      const _stream = await navigator.mediaDevices.getUserMedia(constraints);
-      setStream(_stream);
-      setIsStreaming(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = _stream;
-      }
-    } catch (error) {
-      console.error('Error starting camera and mic:', error);
-    }
-  }
-
   async function startRecording() {
-    if (!isStreaming) {
+    if (!stream.current) {
       console.error('Camera and mic must be on to start recording.');
       return;
     }
 
     chunks.current = [];
-    const _recorder = new MediaRecorder(stream);
+    const _recorder = new MediaRecorder(stream.current);
 
     const handleDataAvailable = (event) => {
       chunks.current.push(event.data);
@@ -121,22 +131,12 @@ export function useNewMediaRecorder({ constraints, videoRef, onStop }) {
     chunks.current = [];
   }
 
-  function stopCameraAndMic() {
-    if (stream) {
-      stream.getTracks().forEach((track) => track.stop());
-      setStream(null);
-      setIsStreaming(false);
-    }
-  }
-
-  useEffect(() => () => stopCameraAndMic(), []);
-
   return {
-    startCameraAndMic,
+    startCameraAndMic: getStream,
     startRecording,
     stopRecording,
     getRecording,
     deleteRecording,
-    stopCameraAndMic,
+    stopCameraAndMic: releaseStream,
   };
 }
