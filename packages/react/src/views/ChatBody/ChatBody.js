@@ -235,7 +235,7 @@ const ChatBody = ({
           const olderMessages = await RCInstance.getOlderMessages(
             anonymousMode,
             { offset },
-            anonymousMode ? false : isChannelPrivate
+            isChannelPrivate
           );
           const messageList = messageListRef.current;
           if (olderMessages?.messages?.length) {

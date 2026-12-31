@@ -597,6 +597,12 @@ export default class EmbeddedChatApi {
     } = {},
     isChannelPrivate = false
   ) {
+    if (anonymousMode && isChannelPrivate) {
+      return {
+        success: false,
+        error: "Anonymous read is not supported for private channels",
+      };
+    }
     const roomType = isChannelPrivate ? "groups" : "channels";
     const endp = anonymousMode ? "anonymousread" : "messages";
     const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";
@@ -622,6 +628,12 @@ export default class EmbeddedChatApi {
     } = {},
     isChannelPrivate = false
   ) {
+    if (anonymousMode && isChannelPrivate) {
+      return {
+        success: false,
+        error: "Anonymous read is not supported for private channels",
+      };
+    }
     const roomType = isChannelPrivate ? "groups" : "channels";
     const endp = anonymousMode ? "anonymousread" : "messages";
     const oldest = options?.oldest ? `&oldest=${options.oldest}` : "";

@@ -337,4 +337,25 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     await p2;
     assert.ok(streams.length > 0);
   });
+
+  it("does not request groups.anonymousread for private channels in anonymous mode", async () => {
+    const calls = [];
+    const api = createTestApi(async (endpoint) => {
+      calls.push(endpoint);
+      return { success: true };
+    });
+
+    const msgRes = await api.getMessages(true, {}, true);
+    const olderRes = await api.getOlderMessages(true, { offset: 10 }, true);
+    assert.equal(msgRes.success, false);
+    assert.equal(olderRes.success, false);
+    assert.deepEqual(calls, []);
+
+    await api.getMessages(true, {}, false);
+    await api.getOlderMessages(true, { offset: 10 }, false);
+    assert.deepEqual(calls, [
+      "/v1/channels.anonymousread?roomId=room-123",
+      "/v1/channels.anonymousread?roomId=room-123&offset=10",
+    ]);
+  });
 });
