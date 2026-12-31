@@ -1,10 +1,4 @@
-import React, {
-  useState,
-  useCallback,
-  memo,
-  useContext,
-  useEffect,
-} from 'react';
+import React, { useState, useCallback, memo } from 'react';
 import PropTypes from 'prop-types';
 import {
   Box,
@@ -26,18 +20,21 @@ import FilePreviewHeader from './FilePreviewHeader';
 import { MessageBody as FileBody } from '../Message/MessageBody';
 import { FileMetrics } from './FileMetrics';
 import { useRCContext } from '../../context/RCInstance';
-import { useChannelStore, useMessageStore } from '../../store';
+import { useMessageStore } from '../../store';
 import { fileDisplayStyles as styles } from './Files.styles';
+
+const matchesFile = (message, fileId) =>
+  message?.file?._id === fileId ||
+  message?.files?.some((item) => item?._id === fileId);
 
 const FileMessage = ({ fileMessage, onDeleteFile }) => {
   const { classNames, styleOverrides } = useComponentOverrides('FileMessage');
   const dispatchToastMessage = useToastBarDispatch();
   const { RCInstance } = useRCContext();
   const messages = useMessageStore((state) => state.messages);
-  const [files, setFiles] = useState([]);
+  const threadMessages = useMessageStore((state) => state.threadMessages);
+  const removeMessage = useMessageStore((state) => state.removeMessage);
   const theme = useTheme();
-  const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
-  const [isFetching, setIsFetching] = useState(true);
   const { mode } = theme;
   const messageStyles = styles.message;
 
@@ -51,6 +48,7 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
   };
 
   const [fileToDelete, setFileToDelete] = useState({});
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const downloadFile = useCallback((url, title) => {
     const anchor = document.createElement('a');
@@ -63,42 +61,70 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
 
   const deleteFile = useCallback(
     async (file) => {
-      messages.forEach(async (message) => {
-        if (message.file?._id === file._id) {
-          const res = await RCInstance.deleteMessage(message._id);
-          setFileToDelete({});
-          if (res.success) {
-            dispatchToastMessage({
-              type: 'success',
-              message: 'File deleted',
-            });
-          } else {
-            dispatchToastMessage({
-              type: 'error',
-              message: 'Error in deleting file',
-            });
-          }
-        }
-      });
-    },
-    [messages, RCInstance, dispatchToastMessage]
-  );
-  useEffect(() => {
-    const fetchAllFiles = async () => {
-      const res = await RCInstance.getAllFiles(isChannelPrivate, '');
-      if (res?.files) {
-        const sortedFiles = res.files.sort(
-          (a, b) => new Date(b.uploadedAt) - new Date(a.uploadedAt)
-        );
-        setFiles(sortedFiles);
-        setIsFetching(false);
+      if (!file?._id || isDeleting) {
+        return;
       }
-    };
-    fetchAllFiles();
-  }, [RCInstance, isChannelPrivate, messages, fileToDelete]);
+
+      const candidateMessages = [
+        ...(messages || []),
+        ...(threadMessages || []),
+      ];
+      const matchingMessage = candidateMessages.find((message) =>
+        matchesFile(message, file._id)
+      );
+      const targetMsgId = matchingMessage?._id || file.message_id;
+
+      setIsDeleting(true);
+      try {
+        let res;
+        if (targetMsgId && typeof RCInstance?.deleteMessage === 'function') {
+          res = await RCInstance.deleteMessage(targetMsgId);
+        } else if (typeof RCInstance?.deleteFile === 'function') {
+          res = await RCInstance.deleteFile(file._id);
+        }
+
+        if (res?.success) {
+          const deletedMessageId = targetMsgId || res?.message?._id || res?._id;
+          if (deletedMessageId && typeof removeMessage === 'function') {
+            removeMessage(deletedMessageId);
+          }
+          onDeleteFile?.(file);
+          dispatchToastMessage({
+            type: 'success',
+            message: 'File deleted',
+          });
+        } else {
+          dispatchToastMessage({
+            type: 'error',
+            message: 'Error in deleting file',
+          });
+        }
+      } catch (error) {
+        console.error('Error deleting file:', error);
+        dispatchToastMessage({
+          type: 'error',
+          message: 'Error in deleting file',
+        });
+      } finally {
+        setIsDeleting(false);
+        setFileToDelete({});
+      }
+    },
+    [
+      isDeleting,
+      messages,
+      threadMessages,
+      RCInstance,
+      removeMessage,
+      onDeleteFile,
+      dispatchToastMessage,
+    ]
+  );
 
   const handleOnClose = () => {
-    setFileToDelete({});
+    if (!isDeleting) {
+      setFileToDelete({});
+    }
   };
 
   return (
@@ -154,10 +180,18 @@ const FileMessage = ({ fileMessage, onDeleteFile }) => {
             Deleting a file will delete it forever. This cannot be undone.
           </Modal.Content>
           <Modal.Footer>
-            <Button type="secondary" onClick={handleOnClose}>
+            <Button
+              type="secondary"
+              disabled={isDeleting}
+              onClick={handleOnClose}
+            >
               Cancel
             </Button>
-            <Button type="destructive" onClick={() => deleteFile(fileToDelete)}>
+            <Button
+              type="destructive"
+              disabled={isDeleting}
+              onClick={() => deleteFile(fileToDelete)}
+            >
               Delete
             </Button>
           </Modal.Footer>

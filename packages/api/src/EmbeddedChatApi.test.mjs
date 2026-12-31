@@ -337,4 +337,22 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     await p2;
     assert.ok(streams.length > 0);
   });
+
+  it("deletes files by fileId via /v1/chat.delete", async () => {
+    const calls = [];
+    const api = createTestApi(async (endpoint, method, body) => {
+      calls.push({ endpoint, method, body });
+      return { success: true };
+    });
+
+    const res = await api.deleteFile("file-123");
+    assert.deepEqual(res, { success: true });
+    assert.deepEqual(calls, [
+      {
+        endpoint: "/v1/chat.delete",
+        method: "POST",
+        body: { fileId: "file-123" },
+      },
+    ]);
+  });
 });
