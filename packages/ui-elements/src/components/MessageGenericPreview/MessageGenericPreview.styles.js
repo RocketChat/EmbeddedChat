@@ -6,6 +6,8 @@ export const getMessageGenericPreviewStyles = (theme) => {
       display: flex;
       overflow: hidden;
       flex-direction: column;
+      width: 100%;
+      max-width: 368px;
       padding: 0.75rem;
       border: 1px solid ${theme.colors.border};
       border-radius: ${theme.radius};
