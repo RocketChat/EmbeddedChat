@@ -33,7 +33,13 @@ export class Api {
     data: any,
     config: RequestInit
   ) {
-    const url = new URL(endpoint, this.baseUrl).toString();
+    const normalizedBase = this.baseUrl.endsWith("/")
+      ? this.baseUrl
+      : `${this.baseUrl}/`;
+    const resolvedEndpoint = /^https?:\/\//i.test(endpoint)
+      ? endpoint
+      : endpoint.replace(/^\/+/, "");
+    const url = new URL(resolvedEndpoint, normalizedBase).toString();
     const response = await fetch(url, {
       body: data ? JSON.stringify(data) : undefined,
       method,
@@ -45,8 +51,14 @@ export class Api {
       throw new ApiError(response, "Failed Api Request for " + endpoint);
     }
     const text = await response.text();
-    const jsonData = text.length ? JSON.parse(text) : {};
-    return { data: jsonData };
+    if (!text.length) {
+      return { data: {} };
+    }
+    try {
+      return { data: JSON.parse(text) };
+    } catch {
+      throw new ApiError(response, "Invalid JSON response for " + endpoint);
+    }
   }
 
   async post(endpoint: string, data: any, config: RequestInit = {}) {
