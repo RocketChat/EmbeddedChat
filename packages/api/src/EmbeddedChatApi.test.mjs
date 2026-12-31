@@ -338,3 +338,77 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi REST response handling", () => {
+  function createRestTestApi(sendImpl) {
+    const api = Object.create(EmbeddedChatApi.prototype);
+    api.sdk = { rest: { send: sendImpl } };
+    return api;
+  }
+
+  it("throws an HTTP error with JSON error message when _restRequest receives non-ok JSON response", async () => {
+    const api = createRestTestApi(async () =>
+      new Response(JSON.stringify({ success: false, error: "Invalid room" }), {
+        status: 400,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+
+    await assert.rejects(
+      () => api._restRequest("/v1/chat.sendMessage", "POST", { message: {} }),
+      /HTTP 400: Invalid room/
+    );
+  });
+
+  it("throws an HTTP error instead of SyntaxError when _restRequest receives non-JSON error body", async () => {
+    const api = createRestTestApi(async () =>
+      new Response("<html><body>502 Bad Gateway</body></html>", {
+        status: 502,
+        statusText: "Bad Gateway",
+        headers: { "Content-Type": "text/html" },
+      })
+    );
+
+    await assert.rejects(
+      () => api._restRequest("/v1/me"),
+      /HTTP 502: <html><body>502 Bad Gateway<\/body><\/html>/
+    );
+  });
+
+  it("returns { success: true } on 204 No Content empty response without throwing SyntaxError", async () => {
+    const api = createRestTestApi(async () =>
+      new Response(null, { status: 204 })
+    );
+
+    const res = await api._restRequest("/v1/users.update", "POST", { userId: "u1" });
+    assert.deepEqual(res, { success: true });
+  });
+
+  it("throws an HTTP error instead of SyntaxError when _restUpload receives non-JSON error body", async () => {
+    const api = createRestTestApi(async () =>
+      new Response("Payload Too Large", {
+        status: 413,
+        statusText: "Payload Too Large",
+      })
+    );
+
+    await assert.rejects(
+      () => api._restUpload("/v1/rooms.media/room-1", new FormData()),
+      /HTTP 413: Payload Too Large/
+    );
+  });
+
+  it("throws on non-empty invalid JSON in 2xx responses instead of returning { success: true }", async () => {
+    const api = createRestTestApi(async () =>
+      new Response("<html>Proxy Login</html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      })
+    );
+
+    await assert.rejects(
+      () => api._restRequest("/v1/me", "GET"),
+      /Invalid JSON response for \/v1\/me/
+    );
+  });
+});

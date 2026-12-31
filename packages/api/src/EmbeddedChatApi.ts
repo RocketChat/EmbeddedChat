@@ -71,6 +71,39 @@ export default class EmbeddedChatApi {
     this.auth.onAuthChange(this._authListener);
   }
 
+  private async _parseRestResponse(response: Response, endpoint: string) {
+    const rawText = await response.text();
+    const trimmed = rawText.trim();
+    let parsed: any = null;
+    let parseFailed = false;
+    if (trimmed) {
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        parseFailed = true;
+      }
+    }
+    if (!response.ok) {
+      const detail = parsed?.error || parsed?.message || trimmed || response.statusText || "Request failed";
+      const err: any = new Error("HTTP " + response.status + ": " + detail);
+      if (parsed && typeof parsed === "object") {
+        Object.assign(err, parsed);
+      }
+      err.status = response.status;
+      err.message = "HTTP " + response.status + ": " + detail;
+      throw err;
+    }
+    if (!trimmed) {
+      return { success: true };
+    }
+    if (parseFailed) {
+      const err: any = new Error("Invalid JSON response for " + endpoint);
+      err.status = response.status;
+      throw err;
+    }
+    return parsed;
+  }
+
   private async _restRequest(
     endpoint: string,
     method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
@@ -82,14 +115,14 @@ export default class EmbeddedChatApi {
       options.body = typeof body === "string" ? body : JSON.stringify(body);
     }
     const response = await this.sdk.rest.send(endpoint, method, options);
-    return response.json();
+    return this._parseRestResponse(response, endpoint);
   }
 
   private async _restUpload(endpoint: string, formData: FormData) {
     const response = await this.sdk.rest.send(endpoint, "POST", {
       body: formData,
     });
-    return response.json();
+    return this._parseRestResponse(response, endpoint);
   }
 
   setAuth(auth: RocketChatAuth) {
