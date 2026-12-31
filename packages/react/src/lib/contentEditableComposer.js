@@ -34,14 +34,20 @@ const appendText = (parent, text) => {
 const findLink = (text, start) => {
   const labelEnd = text.indexOf('](', start + 1);
   if (labelEnd === -1) return null;
-  const urlEnd = text.indexOf(')', labelEnd + 2);
-  if (urlEnd === -1) return null;
-
-  return {
-    label: text.slice(start + 1, labelEnd),
-    url: text.slice(labelEnd + 2, urlEnd),
-    end: urlEnd + 1,
-  };
+  const urlStart = labelEnd + 2;
+  let depth = 1;
+  for (let index = urlStart; index < text.length; index += 1) {
+    if (text[index] === '(') depth += 1;
+    if (text[index] === ')') depth -= 1;
+    if (depth === 0) {
+      return {
+        label: text.slice(start + 1, labelEnd),
+        url: text.slice(urlStart, index),
+        end: index + 1,
+      };
+    }
+  }
+  return null;
 };
 
 const appendMarkdown = (parent, text) => {
