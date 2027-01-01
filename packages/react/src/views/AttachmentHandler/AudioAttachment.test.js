@@ -155,4 +155,35 @@ describe('AudioAttachment', () => {
     expect(audioEls[1].getAttribute('width')).toBeNull();
     expect(audioEls[1].style.maxWidth).toBe('100%');
   });
+
+  it('handles relative subpath host without duplication and keeps blob/data URLs intact', () => {
+    renderAudio(
+      {
+        title: 'blob.mp3',
+        audio_url: 'blob:https://chat.example.com/audio-1',
+        title_link: '/chat/file-upload/9/blob.mp3',
+      },
+      '/chat/'
+    );
+
+    expect(
+      container
+        .querySelector('[data-testid="attachment-metadata"]')
+        .getAttribute('data-url')
+    ).toBe('/chat/file-upload/9/blob.mp3');
+    expect(container.querySelector('audio').getAttribute('src')).toBe(
+      'blob:https://chat.example.com/audio-1'
+    );
+
+    renderAudio(
+      {
+        title: 'data.mp3',
+        audio_url: 'data:audio/mpeg;base64,AAAA',
+      },
+      '/chat/'
+    );
+    expect(container.querySelector('audio').getAttribute('src')).toBe(
+      'data:audio/mpeg;base64,AAAA'
+    );
+  });
 });

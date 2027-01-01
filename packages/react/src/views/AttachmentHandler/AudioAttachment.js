@@ -36,6 +36,13 @@ const resolveAudioUrl = (host, rawPath) => {
     }
     return `${baseUrl.origin}${basePath}${normalizedPath}`;
   } catch {
+    if (
+      normalizedHost.startsWith('/') &&
+      (normalizedPath === normalizedHost ||
+        normalizedPath.startsWith(`${normalizedHost}/`))
+    ) {
+      return normalizedPath;
+    }
     return `${normalizedHost}${normalizedPath}`;
   }
 };
