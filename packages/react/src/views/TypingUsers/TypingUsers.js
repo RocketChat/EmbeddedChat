@@ -1,6 +1,12 @@
 import { css } from '@emotion/react';
 import { useTheme, Box } from '@embeddedchat/ui-elements';
-import React, { useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import RCContext from '../../context/RCInstance';
 import { useUserStore } from '../../store';
 
@@ -10,12 +16,17 @@ export default function TypingUsers({ extraUsers = [] }) {
   const [typingUsers, setTypingUsers] = useState([]);
   const { theme } = useTheme();
 
+  const handleTypingStatus = useCallback(
+    (typing) => {
+      setTypingUsers((typing || []).filter((u) => u !== currentUserName));
+    },
+    [currentUserName]
+  );
+
   useEffect(() => {
-    RCInstance.addTypingStatusListener((t) => {
-      setTypingUsers((t || []).filter((u) => u !== currentUserName));
-    });
-    return () => RCInstance.removeTypingStatusListener(setTypingUsers);
-  }, [RCInstance, setTypingUsers, currentUserName]);
+    RCInstance.addTypingStatusListener(handleTypingStatus);
+    return () => RCInstance.removeTypingStatusListener(handleTypingStatus);
+  }, [RCInstance, handleTypingStatus]);
 
   const allTypingUsers = useMemo(
     () => [...new Set([...typingUsers, ...extraUsers])],
