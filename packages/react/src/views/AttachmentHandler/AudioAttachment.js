@@ -5,6 +5,43 @@ import { Box, Avatar, useTheme } from '@embeddedchat/ui-elements';
 import AttachmentMetadata from './AttachmentMetadata';
 import RCContext from '../../context/RCInstance';
 
+const ABSOLUTE_URL_PATTERN = /^(?:[a-z][a-z\d+.-]*:|\/\/)/i;
+
+const getHostSubpath = (host) => {
+  try {
+    return new URL(host).pathname.replace(/^\/+|\/+$/g, '');
+  } catch {
+    return host
+      .replace(/^[a-z][a-z\d+.-]*:\/\/[^/]+/i, '')
+      .replace(/^\/+|\/+$/g, '');
+  }
+};
+
+const resolveAttachmentUrl = (host, path) => {
+  if (!path) return path;
+  if (ABSOLUTE_URL_PATTERN.test(path)) return path;
+
+  const normalizedHost = (host || '').replace(/\/+$/, '');
+  const normalizedPath = path.replace(/^\/+/, '');
+  if (!normalizedHost) return normalizedPath;
+
+  const hostSubpath = getHostSubpath(normalizedHost);
+  if (
+    hostSubpath &&
+    (normalizedPath === hostSubpath ||
+      normalizedPath.startsWith(`${hostSubpath}/`))
+  ) {
+    const remainingPath = normalizedPath
+      .slice(hostSubpath.length)
+      .replace(/^\/+/, '');
+    return remainingPath
+      ? `${normalizedHost}/${remainingPath}`
+      : normalizedHost;
+  }
+
+  return `${normalizedHost}/${normalizedPath}`;
+};
+
 const AudioAttachment = ({
   attachment,
   host,
@@ -76,7 +113,12 @@ const AudioAttachment = ({
         >
           <AttachmentMetadata
             attachment={attachment}
-            url={host + (attachment.title_url || attachment.audio_url)}
+            url={resolveAttachmentUrl(
+              host,
+              attachment.title_link ||
+                attachment.title_url ||
+                attachment.audio_url
+            )}
             variantStyles={variantStyles}
             msg={msg}
             onExpandCollapseClick={toggleExpanded}
@@ -85,7 +127,7 @@ const AudioAttachment = ({
         </Box>
         {isExpanded && (
           <audio
-            src={host + attachment.audio_url}
+            src={resolveAttachmentUrl(host, attachment.audio_url)}
             style={{ maxHeight: '100%', maxWidth: '100%' }}
             controls
           />
@@ -136,15 +178,17 @@ const AudioAttachment = ({
                 )}
                 <AttachmentMetadata
                   attachment={nestedAttachment}
-                  url={
-                    host +
-                    (nestedAttachment.title_url || nestedAttachment.audio_url)
-                  }
+                  url={resolveAttachmentUrl(
+                    host,
+                    nestedAttachment.title_link ||
+                      nestedAttachment.title_url ||
+                      nestedAttachment.audio_url
+                  )}
                   variantStyles={variantStyles}
                 />
                 <audio
-                  src={host + nestedAttachment.audio_url}
-                  width="100%"
+                  src={resolveAttachmentUrl(host, nestedAttachment.audio_url)}
+                  style={{ maxHeight: '100%', maxWidth: '100%' }}
                   controls
                 />
               </Box>
