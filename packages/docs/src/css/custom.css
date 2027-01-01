@@ -28,3 +28,52 @@
   --ifm-color-primary-lightest: #4fddbf;
   --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
 }
+
+.footer--dark {
+  --ifm-footer-background-color: #15202b;
+  --ifm-footer-title-color: #fff;
+  --ifm-footer-link-color: #d1d9e0;
+  --ifm-footer-link-hover-color: #fff;
+  border-top: 3px solid #f5455c;
+}
+
+.footer--dark .footer__links {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin: 0;
+}
+
+.footer--dark .footer__col {
+  padding: 0;
+  margin-bottom: 0;
+}
+
+.footer--dark .footer__title {
+  margin-bottom: 0.5rem;
+}
+
+.footer--dark .footer__link-item {
+  display: inline-block;
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.footer--dark .footer__link-item:hover,
+.footer--dark .footer__link-item:focus-visible {
+  color: var(--ifm-footer-link-hover-color);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.footer--dark .footer__link-item:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+@media (max-width: 36rem) {
+  .footer--dark .footer__links {
+    grid-template-columns: 1fr;
+  }
+}
