@@ -27,6 +27,12 @@ const AttachmentPreview = () => {
   const toggle = useAttachmentWindowStore((state) => state.toggle);
   const data = useAttachmentWindowStore((state) => state.data);
   const setData = useAttachmentWindowStore((state) => state.setData);
+  const onAttachmentSuccess = useAttachmentWindowStore(
+    (state) => state.onAttachmentSuccess
+  );
+  const setOnAttachmentSuccess = useAttachmentWindowStore(
+    (state) => state.setOnAttachmentSuccess
+  );
 
   const [isPending, setIsPending] = useState(false);
   const messageRef = useRef(null);
@@ -68,6 +74,12 @@ const AttachmentPreview = () => {
     searchMentionUser(raw);
   };
 
+  const closeModal = () => {
+    toggle();
+    setData(null);
+    setOnAttachmentSuccess(null);
+  };
+
   const submit = async () => {
     if (isPending) return;
     if (msgMaxLength && description.length > msgMaxLength) return;
@@ -80,8 +92,10 @@ const AttachmentPreview = () => {
         parseEmoji(description),
         ECOptions?.enableThreads ? threadId : undefined
       );
-      toggle();
-      setData(null);
+      onAttachmentSuccess?.();
+      closeModal();
+    } catch (error) {
+      console.error(error);
     } finally {
       setIsPending(false);
     }
@@ -95,7 +109,7 @@ const AttachmentPreview = () => {
   };
 
   return (
-    <Modal onClose={toggle}>
+    <Modal onClose={closeModal}>
       <Modal.Header>
         <Modal.Title>
           <Icon
@@ -107,7 +121,7 @@ const AttachmentPreview = () => {
           />
           File Upload
         </Modal.Title>
-        <Modal.Close onClick={toggle} />
+        <Modal.Close onClick={closeModal} />
       </Modal.Header>
 
       <Modal.Content>
@@ -246,7 +260,7 @@ const AttachmentPreview = () => {
           margin-top: 1.5rem;
         `}
       >
-        <Button type="secondary" onClick={toggle}>
+        <Button type="secondary" onClick={closeModal}>
           Cancel
         </Button>
 

@@ -145,11 +145,13 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
   );
   const isLoginIn = useLoginStore((state) => state.isLoginIn);
 
-  const { toggle, setData, data } = useAttachmentWindowStore((state) => ({
-    toggle: state.toggle,
-    setData: state.setData,
-    data: state.data,
-  }));
+  const { toggle, setData, data, setOnAttachmentSuccess } =
+    useAttachmentWindowStore((state) => ({
+      toggle: state.toggle,
+      setData: state.setData,
+      data: state.data,
+      setOnAttachmentSuccess: state.setOnAttachmentSuccess,
+    }));
 
   const userInfo = { _id: userId, username, name };
 
@@ -300,11 +302,11 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
 
   const textToAttach = () => {
     const message = messageRef.current.value.trim();
-    messageRef.current.value = '';
-    clearTimeout(draftTimerRef.current);
-    deleteDraftMessage(ECOptions.roomId, threadId, userId, draftHost);
-    setIsDraftRestored(false);
-    setEditMessage({});
+    const currentRoomId = ECOptions.roomId;
+    const currentThreadId = threadId;
+    const currentUserId = userId;
+    const currentDraftHost = draftHost;
+
     setIsMsgLong(false);
     const messageBlob = new Blob([message], { type: 'text/plain' });
     const file = new File([messageBlob], 'message.txt', {
@@ -312,6 +314,22 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
       lastModified: Date.now(),
     });
 
+    setOnAttachmentSuccess(() => {
+      if (messageRef.current) {
+        messageRef.current.value = '';
+        messageRef.current.style.height = '44px';
+      }
+      setDisableButton(true);
+      clearTimeout(draftTimerRef.current);
+      deleteDraftMessage(
+        currentRoomId,
+        currentThreadId,
+        currentUserId,
+        currentDraftHost
+      );
+      setIsDraftRestored(false);
+      setEditMessage({});
+    });
     toggle();
     setData(file);
   };
@@ -587,6 +605,7 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     if (!fileObj) {
       return;
     }
+    setOnAttachmentSuccess(null);
     toggle();
     setData(event.target.files[0]);
   };
