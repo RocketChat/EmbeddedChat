@@ -3,6 +3,7 @@ const formatSelection = (messageRef, pattern) => {
   if (!input) return;
 
   const { selectionEnd = input.value.length, selectionStart = 0 } = input;
+
   const initText = input.value.slice(0, selectionStart);
   const selectedText = input.value.slice(selectionStart, selectionEnd);
   const finalText = input.value.slice(selectionEnd, input.value.length);
@@ -15,21 +16,26 @@ const formatSelection = (messageRef, pattern) => {
   const startPatternFound = initText.endsWith(startPattern);
   const endPatternFound = finalText.startsWith(endPattern);
 
+  let newStart;
+
   if (startPatternFound && endPatternFound) {
     input.value =
       initText.slice(0, initText.length - startPattern.length) +
       selectedText +
       finalText.slice(endPattern.length);
-    input.selectionStart = selectionStart - startPattern.length;
-    input.selectionEnd = input.selectionStart + selectedText.length;
+
+    newStart = selectionStart - startPattern.length;
   } else {
     const wrappedText = startPattern + selectedText + endPattern;
     input.value = initText + wrappedText + finalText;
-    input.selectionStart = selectionStart + startPattern.length;
-    input.selectionEnd = input.selectionStart + selectedText.length;
+
+    newStart = selectionStart + startPattern.length;
   }
 
   input.focus();
+  input.setSelectionRange(newStart, newStart + selectedText.length);
+
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
 export default formatSelection;
