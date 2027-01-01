@@ -10,75 +10,7 @@ import { Markdown } from '../Markdown';
 import AudioAttachment from './AudioAttachment';
 import VideoAttachment from './VideoAttachment';
 import ImageAttachment from './ImageAttachment';
-
-const resolveAttachmentUrl = (host, rawPath) => {
-  if (typeof rawPath !== 'string' || !rawPath.trim()) {
-    return '';
-  }
-
-  // Strip ASCII control characters so obfuscated schemes (e.g. java\tscript:) cannot bypass checks
-  const trimmedPath = Array.from(rawPath)
-    .filter((ch) => {
-      const code = ch.charCodeAt(0);
-      return code > 31 && code !== 127;
-    })
-    .join('')
-    .trim();
-  if (!trimmedPath) {
-    return '';
-  }
-
-  if (/^(https?:|blob:)/i.test(trimmedPath)) {
-    try {
-      const parsed = new URL(trimmedPath);
-      if (
-        parsed.protocol === 'http:' ||
-        parsed.protocol === 'https:' ||
-        parsed.protocol === 'blob:'
-      ) {
-        return trimmedPath;
-      }
-    } catch {
-      return '';
-    }
-    return '';
-  }
-
-  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(trimmedPath)) {
-    return '';
-  }
-
-  if (typeof host !== 'string' || !host.trim()) {
-    return trimmedPath.startsWith('/') ? trimmedPath : `/${trimmedPath}`;
-  }
-
-  const normalizedHost = host.trim().replace(/\/+$/, '');
-  const normalizedPath = trimmedPath.startsWith('/')
-    ? trimmedPath
-    : `/${trimmedPath}`;
-
-  try {
-    const baseUrl = new URL(normalizedHost);
-    const basePath = baseUrl.pathname.replace(/\/+$/, '');
-    if (
-      basePath &&
-      basePath !== '/' &&
-      (normalizedPath === basePath || normalizedPath.startsWith(`${basePath}/`))
-    ) {
-      return `${baseUrl.origin}${normalizedPath}`;
-    }
-    return `${baseUrl.origin}${basePath}${normalizedPath}`;
-  } catch {
-    if (
-      normalizedHost.startsWith('/') &&
-      (normalizedPath === normalizedHost ||
-        normalizedPath.startsWith(`${normalizedHost}/`))
-    ) {
-      return normalizedPath;
-    }
-    return `${normalizedHost}${normalizedPath}`;
-  }
-};
+import resolveAttachmentUrl from './resolveAttachmentUrl';
 
 const FileAttachment = ({
   attachment,
@@ -91,12 +23,14 @@ const FileAttachment = ({
   const { theme, mode } = useTheme();
   const [isExpanded, setIsExpanded] = useState(true);
 
-  const getUserAvatarUrl = (icon) => {
-    const instanceHost = RCInstance?.getHost?.() ?? host;
-    return resolveAttachmentUrl(instanceHost, icon);
-  };
+  const resolvedHost = RCInstance?.getHost?.() ?? host;
 
-  const resolvedTitleLink = resolveAttachmentUrl(host, attachment?.title_link);
+  const getUserAvatarUrl = (icon) => resolveAttachmentUrl(resolvedHost, icon);
+
+  const resolvedTitleLink = resolveAttachmentUrl(
+    resolvedHost,
+    attachment?.title_link
+  );
 
   const toggleExpanded = () => {
     setIsExpanded((prevState) => !prevState);
@@ -473,7 +407,7 @@ const FileAttachment = ({
                   <AttachmentMetadata
                     attachment={nestedAttachment}
                     url={resolveAttachmentUrl(
-                      host,
+                      resolvedHost,
                       nestedAttachment?.title_link
                     )}
                     variantStyles={variantStyles}
@@ -523,7 +457,7 @@ const FileAttachment = ({
                         >
                           {(() => {
                             const nestedHref = resolveAttachmentUrl(
-                              host,
+                              resolvedHost,
                               nestedAttachment?.title_link
                             );
                             return (

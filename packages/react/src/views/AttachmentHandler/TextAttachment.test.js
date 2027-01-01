@@ -198,4 +198,67 @@ describe('TextAttachment URL resolution', () => {
     );
     expect(container.querySelector('a').getAttribute('href')).toBeNull();
   });
+
+  it('blocks protocol-relative (//) and backslash-prefixed (/\\, \\) paths when host is empty', () => {
+    ['//evil.com', '/\\evil.com', '\\evil.com', '\\\\evil.com'].forEach(
+      (unsafePath) => {
+        renderTextAttachment(
+          {
+            title: 'redirect.pdf',
+            title_link: unsafePath,
+            title_link_download: true,
+            author_name: 'alice',
+            author_icon: unsafePath,
+          },
+          ''
+        );
+
+        expect(
+          container
+            .querySelector('[data-testid="attachment-metadata"]')
+            .getAttribute('data-url')
+        ).toBe('');
+        expect(container.querySelector('a').getAttribute('href')).toBeNull();
+        expect(
+          container.querySelector('a').getAttribute('download')
+        ).toBeNull();
+        expect(
+          container.querySelector('[data-testid="avatar"]').getAttribute('src')
+        ).toBeNull();
+      }
+    );
+  });
+
+  it('falls back to RCInstance.getHost() for title_link when host prop is omitted', () => {
+    act(() => {
+      root.render(
+        <RCContext.Provider
+          value={{
+            RCInstance: {
+              getHost: () => 'https://chat.example.com/chat/',
+            },
+          }}
+        >
+          <TextAttachment
+            attachment={{
+              title: 'report.pdf',
+              title_link: '/file-upload/123/report.pdf',
+              title_link_download: true,
+            }}
+            type="file"
+            variantStyles={{}}
+          />
+        </RCContext.Provider>
+      );
+    });
+
+    expect(
+      container
+        .querySelector('[data-testid="attachment-metadata"]')
+        .getAttribute('data-url')
+    ).toBe('https://chat.example.com/chat/file-upload/123/report.pdf');
+    expect(container.querySelector('a').getAttribute('href')).toBe(
+      'https://chat.example.com/chat/file-upload/123/report.pdf'
+    );
+  });
 });
