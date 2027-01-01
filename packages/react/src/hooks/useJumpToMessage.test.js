@@ -3,7 +3,12 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import RCContext from '../context/RCInstance';
-import { useChannelStore, useMessageStore, useSidebarStore } from '../store';
+import {
+  useChannelStore,
+  useMessageStore,
+  useSidebarStore,
+  useUserStore,
+} from '../store';
 import { useJumpToMessage } from './useJumpToMessage';
 
 const mockToastDispatch = jest.fn();
@@ -63,6 +68,7 @@ describe('useJumpToMessage', () => {
     });
     useChannelStore.setState({ isChannelPrivate: false });
     useSidebarStore.setState({ showSidebar: true });
+    useUserStore.setState({ isUserAuthenticated: true });
   });
 
   afterEach(() => {
@@ -74,13 +80,17 @@ describe('useJumpToMessage', () => {
     jest.restoreAllMocks();
   });
 
-  const mountHarness = (rcInstance, anonymousMode = false) => {
+  const mountHarness = (
+    rcInstance,
+    anonymousMode = false,
+    enableThreads = true
+  ) => {
     act(() => {
       root.render(
         <RCContext.Provider
           value={{
             RCInstance: rcInstance,
-            ECOptions: { anonymousMode },
+            ECOptions: { anonymousMode, enableThreads },
           }}
         >
           <Harness
@@ -340,6 +350,44 @@ describe('useJumpToMessage', () => {
     );
     expect(useMessageStore.getState().isViewingOlderHistory).toBe(true);
     expect(useMessageStore.getState().highlightedMessageId).toBe('reply-2');
+  });
+
+  it('preserves threadMessages when jumping to a reply in the already-open thread and falls back to parent when threads are disabled', async () => {
+    const parent = {
+      _id: 'parent-1',
+      ts: '2026-01-05T00:00:00.000Z',
+      msg: 'Parent',
+    };
+    const reply = {
+      _id: 'reply-1',
+      tmid: 'parent-1',
+      ts: '2026-01-05T00:01:00.000Z',
+      msg: 'Reply',
+    };
+    useMessageStore.setState({
+      messages: [parent],
+      isThreadOpen: true,
+      threadMainMessage: parent,
+      threadMessages: [reply],
+      highlightedMessageId: null,
+    });
+
+    mountHarness({}, false, true);
+    let ok;
+    await act(async () => {
+      ok = await jumpFn(reply);
+    });
+    expect(ok).toBe(true);
+    expect(useMessageStore.getState().threadMessages).toEqual([reply]);
+    expect(useMessageStore.getState().highlightedMessageId).toBe('reply-1');
+
+    mountHarness({}, false, false);
+    await act(async () => {
+      ok = await jumpFn(reply);
+    });
+    expect(ok).toBe(true);
+    expect(useMessageStore.getState().isThreadOpen).toBe(false);
+    expect(useMessageStore.getState().highlightedMessageId).toBe('parent-1');
   });
 
   it('increments highlightSeq on repeat jump to same message and clears on triggerHighlight(null)', async () => {

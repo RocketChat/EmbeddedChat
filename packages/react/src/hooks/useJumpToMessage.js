@@ -1,7 +1,12 @@
 import { useCallback, useContext, useEffect, useRef } from 'react';
 import { useToastBarDispatch } from '@embeddedchat/ui-elements';
 import RCContext from '../context/RCInstance';
-import { useChannelStore, useMessageStore, useSidebarStore } from '../store';
+import {
+  useChannelStore,
+  useMessageStore,
+  useSidebarStore,
+  useUserStore,
+} from '../store';
 
 const HIGHLIGHT_DURATION_MS = 2000;
 
@@ -26,10 +31,15 @@ export const useJumpToMessage = () => {
     (state) => state.setIsViewingOlderHistory
   );
   const triggerHighlight = useMessageStore((state) => state.triggerHighlight);
+  const isThreadOpen = useMessageStore((state) => state.isThreadOpen);
+  const threadMainMessage = useMessageStore((state) => state.threadMainMessage);
   const openThread = useMessageStore((state) => state.openThread);
   const closeThread = useMessageStore((state) => state.closeThread);
   const setShowSidebar = useSidebarStore((state) => state.setShowSidebar);
   const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
+  const isUserAuthenticated = useUserStore(
+    (state) => state.isUserAuthenticated
+  );
 
   const jumpRequestIdRef = useRef(0);
   const isMountedRef = useRef(true);
@@ -66,7 +76,18 @@ export const useJumpToMessage = () => {
       const requestId = jumpRequestIdRef.current;
 
       const threadId = typeof target === 'object' ? target?.tmid : null;
-      if (threadId) {
+      const canOpenThread = Boolean(
+        threadId && ECOptions?.enableThreads && isUserAuthenticated
+      );
+      const effectiveMsgId = threadId && !canOpenThread ? threadId : msgId;
+
+      if (canOpenThread) {
+        if (isThreadOpen && threadMainMessage?._id === threadId) {
+          setShowSidebar(false);
+          triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+          return true;
+        }
+
         let parentMessage = messages.find((m) => m?._id === threadId);
         if (
           !parentMessage &&
@@ -129,9 +150,9 @@ export const useJumpToMessage = () => {
       closeThread();
       setShowSidebar(false);
 
-      const existingElement = findMessageElement(msgId);
+      const existingElement = findMessageElement(effectiveMsgId);
       if (existingElement) {
-        triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+        triggerHighlight(effectiveMsgId, HIGHLIGHT_DURATION_MS);
         requestAnimationFrame(() => {
           if (existingElement.isConnected) {
             existingElement.scrollIntoView({
@@ -143,9 +164,9 @@ export const useJumpToMessage = () => {
         return true;
       }
 
-      const alreadyLoaded = messages.some((m) => m?._id === msgId);
+      const alreadyLoaded = messages.some((m) => m?._id === effectiveMsgId);
       if (alreadyLoaded) {
-        triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+        triggerHighlight(effectiveMsgId, HIGHLIGHT_DURATION_MS);
         return true;
       }
 
@@ -159,7 +180,7 @@ export const useJumpToMessage = () => {
 
       try {
         const res = await RCInstance.getSurroundingMessages(
-          msgId,
+          effectiveMsgId,
           Boolean(ECOptions?.anonymousMode),
           isChannelPrivate
         );
@@ -169,7 +190,7 @@ export const useJumpToMessage = () => {
         }
 
         const fetched = Array.isArray(res?.messages) ? res.messages : [];
-        const hasTarget = fetched.some((m) => m?._id === msgId);
+        const hasTarget = fetched.some((m) => m?._id === effectiveMsgId);
         if (!hasTarget) {
           dispatchToastMessage({
             type: 'error',
@@ -182,7 +203,7 @@ export const useJumpToMessage = () => {
         const sorted = [...fetched].sort(
           (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
         );
-        triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+        triggerHighlight(effectiveMsgId, HIGHLIGHT_DURATION_MS);
         setIsViewingOlderHistory(true);
         setMessagesOffset(sorted.length);
         setMessages(sorted);
@@ -200,17 +221,21 @@ export const useJumpToMessage = () => {
     },
     [
       ECOptions?.anonymousMode,
+      ECOptions?.enableThreads,
       RCInstance,
       closeThread,
       dispatchToastMessage,
       findMessageElement,
       isChannelPrivate,
+      isThreadOpen,
+      isUserAuthenticated,
       messages,
       openThread,
       setIsViewingOlderHistory,
       setMessages,
       setMessagesOffset,
       setShowSidebar,
+      threadMainMessage?._id,
       triggerHighlight,
     ]
   );

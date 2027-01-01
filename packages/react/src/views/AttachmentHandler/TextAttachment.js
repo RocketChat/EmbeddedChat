@@ -36,7 +36,10 @@ const FileAttachment = ({
     setIsExpanded((prevState) => !prevState);
   };
 
-  const handleQuoteClick = (quoteAttachment) => {
+  const handleQuoteClick = (e, quoteAttachment) => {
+    if (e?.target?.closest?.('a, button')) {
+      return;
+    }
     jumpToMessage(quoteAttachment);
   };
 
@@ -53,7 +56,7 @@ const FileAttachment = ({
     }
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      handleQuoteClick(quoteAttachment);
+      jumpToMessage(quoteAttachment);
     }
   };
 
@@ -128,7 +131,18 @@ const FileAttachment = ({
             <Box>@{attachment?.author_name}</Box>
             {getTimeString(attachment?.ts) && (
               <Box
-                onClick={() => handleQuoteClick(attachment)}
+                role={hasQuoteTarget ? 'button' : undefined}
+                tabIndex={hasQuoteTarget ? 0 : undefined}
+                onClick={
+                  hasQuoteTarget
+                    ? (e) => handleQuoteClick(e, attachment)
+                    : undefined
+                }
+                onKeyDown={
+                  hasQuoteTarget
+                    ? (e) => handleQuoteKeyDown(e, attachment)
+                    : undefined
+                }
                 css={css`
                   font-size: 0.75rem;
                   color: ${theme.colors.mutedForeground};
@@ -156,14 +170,9 @@ const FileAttachment = ({
         )}
         {isExpanded && (attachment?.title_link || attachment?.text) && (
           <Box
-            role={hasQuoteTarget ? 'button' : undefined}
-            tabIndex={hasQuoteTarget ? 0 : undefined}
             onClick={
-              hasQuoteTarget ? () => handleQuoteClick(attachment) : undefined
-            }
-            onKeyDown={
               hasQuoteTarget
-                ? (e) => handleQuoteKeyDown(e, attachment)
+                ? (e) => handleQuoteClick(e, attachment)
                 : undefined
             }
             css={css`
@@ -382,7 +391,26 @@ const FileAttachment = ({
                       <Box>@{nestedAttachment?.author_name}</Box>
                       {getTimeString(nestedAttachment?.ts) && (
                         <Box
-                          onClick={() => handleQuoteClick(nestedAttachment)}
+                          role={
+                            getMessageIdFromLink(
+                              nestedAttachment?.title_link ||
+                                nestedAttachment?.message_link
+                            )
+                              ? 'button'
+                              : undefined
+                          }
+                          tabIndex={
+                            getMessageIdFromLink(
+                              nestedAttachment?.title_link ||
+                                nestedAttachment?.message_link
+                            )
+                              ? 0
+                              : undefined
+                          }
+                          onClick={(e) => handleQuoteClick(e, nestedAttachment)}
+                          onKeyDown={(e) =>
+                            handleQuoteKeyDown(e, nestedAttachment)
+                          }
                           css={css`
                             font-size: 0.75rem;
                             color: ${theme.colors.mutedForeground};
@@ -419,16 +447,9 @@ const FileAttachment = ({
                     );
                     return (
                       <Box
-                        role={nestedHasQuoteTarget ? 'button' : undefined}
-                        tabIndex={nestedHasQuoteTarget ? 0 : undefined}
                         onClick={
                           nestedHasQuoteTarget
-                            ? () => handleQuoteClick(nestedAttachment)
-                            : undefined
-                        }
-                        onKeyDown={
-                          nestedHasQuoteTarget
-                            ? (e) => handleQuoteKeyDown(e, nestedAttachment)
+                            ? (e) => handleQuoteClick(e, nestedAttachment)
                             : undefined
                         }
                         css={css`

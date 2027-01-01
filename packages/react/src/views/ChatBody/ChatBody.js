@@ -281,8 +281,16 @@ const ChatBody = ({
           if (olderMessages?.messages?.length) {
             const previousScrollHeight = messageList.scrollHeight;
 
-            setMessages(olderMessages.messages, true);
-            setMessagesOffset(offset + olderMessages.messages.length);
+            if (isViewingOlderHistory) {
+              const merged = [...messages, ...olderMessages.messages].sort(
+                (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+              );
+              setMessages(merged);
+              setMessagesOffset(merged.length);
+            } else {
+              setMessages(olderMessages.messages, true);
+              setMessagesOffset(offset + olderMessages.messages.length);
+            }
 
             requestAnimationFrame(() => {
               const newScrollHeight = messageList.scrollHeight;
@@ -308,6 +316,9 @@ const ChatBody = ({
       if (
         isNearBottom &&
         isViewingOlderHistory &&
+        messageListRef.current.scrollTop > 0 &&
+        messageListRef.current.scrollHeight >
+          messageListRef.current.clientHeight &&
         !loadingNewerRef.current &&
         (isUserAuthenticatedRef.current || anonymousMode)
       ) {
