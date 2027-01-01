@@ -1,23 +1,45 @@
 export const Value = { value: undefined, blockId: undefined };
 
-const hasInitialValue = (element) => 'initialValue' in element;
+const isObject = (value) => Boolean(value && typeof value === 'object');
 
-const hasInitialTime = (element) => 'initialTime' in element;
+const hasInitialValue = (element) =>
+  isObject(element) && 'initialValue' in element;
 
-const hasInitialDate = (element) => 'initialDate' in element;
+const hasInitialTime = (element) =>
+  isObject(element) && 'initialTime' in element;
 
-const hasInitialOption = (element) => 'initialOption' in element;
+const hasInitialDate = (element) =>
+  isObject(element) && 'initialDate' in element;
 
-const hasInitialOptions = (element) => 'initialOptions' in element;
+const hasInitialOption = (element) =>
+  isObject(element) &&
+  isObject(element.initialOption) &&
+  'value' in element.initialOption;
 
-export const getInitialValue = (element) =>
-  hasInitialValue(element)
-    ? element.initialValue
-    : element.type === 'plain_text_input'
-    ? ''
-    : (hasInitialTime(element) && element.initialTime) ||
-      (hasInitialDate(element) && element.initialDate) ||
-      (hasInitialOption(element) && element.initialOption.value) ||
-      (hasInitialOptions(element) &&
-        element.initialOptions.map((option) => option.value)) ||
-      undefined;
+const hasInitialOptions = (element) =>
+  isObject(element) && Array.isArray(element.initialOptions);
+
+export const getInitialValue = (element) => {
+  if (!isObject(element)) {
+    return undefined;
+  }
+
+  if (hasInitialValue(element)) {
+    return element.initialValue;
+  }
+
+  if (element.type === 'plain_text_input') {
+    return '';
+  }
+
+  return (
+    (hasInitialTime(element) && element.initialTime) ||
+    (hasInitialDate(element) && element.initialDate) ||
+    (hasInitialOption(element) && element.initialOption.value) ||
+    (hasInitialOptions(element) &&
+      element.initialOptions
+        .filter((option) => isObject(option))
+        .map((option) => option.value)) ||
+    undefined
+  );
+};
