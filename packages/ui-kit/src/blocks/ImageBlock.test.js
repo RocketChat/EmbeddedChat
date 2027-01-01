@@ -18,6 +18,16 @@ jest.mock('@embeddedchat/ui-elements', () => ({
     classNames: '',
     styleOverrides: {},
   }),
+  useTheme: () => ({
+    theme: {
+      colors: {
+        border: '#e4e4e7',
+        secondary: '#f4f4f5',
+        foreground: '#09090b',
+        mutedForeground: '#71717a',
+      },
+    },
+  }),
 }));
 
 describe('ImageBlock', () => {
@@ -82,10 +92,12 @@ describe('ImageBlock', () => {
     expect(
       container.querySelector('[data-testid="image-skeleton"]')
     ).toBeNull();
-    const imgBox = container.querySelector('[aria-label="Broken image"]');
+    const imgBox = container.querySelector(
+      '[aria-label="Failed to load image: Broken image"]'
+    );
     expect(imgBox).not.toBeNull();
     expect(imgBox.getAttribute('role')).toBe('img');
-    expect(imgBox.textContent).toBe('Broken image');
+    expect(imgBox.textContent).toBe('Failed to load image: Broken image');
     expect(imgBox.getAttribute('width')).not.toBe('NaN');
     expect(imgBox.getAttribute('height')).not.toBe('NaN');
   });
@@ -129,7 +141,9 @@ describe('ImageBlock', () => {
     expect(
       container.querySelector('[data-testid="image-skeleton"]')
     ).toBeNull();
-    const imgBox = container.querySelector('[aria-label="Empty image"]');
+    const imgBox = container.querySelector(
+      '[aria-label="Failed to load image: Empty image"]'
+    );
     expect(imgBox).not.toBeNull();
     expect(Number.isFinite(Number(imgBox.getAttribute('width')))).toBe(true);
     expect(Number.isFinite(Number(imgBox.getAttribute('height')))).toBe(true);
@@ -236,6 +250,31 @@ describe('ImageBlock', () => {
     expect(
       container.querySelector('[data-testid="image-skeleton"]')
     ).not.toBeNull();
+  });
+
+  it('renders generic error text when altText is omitted', () => {
+    act(() => {
+      root.render(
+        <ImageBlock
+          block={{
+            type: 'image',
+            imageUrl: 'https://example.com/missing-no-alt.png',
+          }}
+          surfaceRenderer={surfaceRenderer}
+        />
+      );
+    });
+
+    const effectImg = createdImages[createdImages.length - 1];
+    act(() => {
+      effectImg.dispatchEvent(new Event('error'));
+    });
+
+    const imgBox = container.querySelector(
+      '[aria-label="Image failed to load"]'
+    );
+    expect(imgBox).not.toBeNull();
+    expect(imgBox.textContent).toBe('Image failed to load');
   });
 
   it('removes both load and error listeners on unmount', () => {

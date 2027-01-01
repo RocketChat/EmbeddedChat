@@ -4,6 +4,7 @@ import {
   Box,
   Skeleton,
   useComponentOverrides,
+  useTheme,
 } from '@embeddedchat/ui-elements';
 import { ImageBlockStyles as styles } from './blocks.styles';
 
@@ -55,6 +56,7 @@ const fetchImageState = (img, hasError = false) => {
 
 const ImageBlock = ({ className, block, surfaceRenderer }) => {
   const { classNames, styleOverrides } = useComponentOverrides('ImageBlock');
+  const { theme } = useTheme();
 
   const [{ loading, error, width, height }, setState] = useState(() => {
     if (!block?.imageUrl) {
@@ -134,15 +136,22 @@ const ImageBlock = ({ className, block, surfaceRenderer }) => {
         {loading ? (
           <Skeleton variant="rect" width={width} height={height} />
         ) : error ? (
-          <Box
-            css={styles.imageError(width, height)}
-            width={width}
-            height={height}
-            role="img"
-            aria-label={block.altText || 'Image failed to load'}
-          >
-            {block.altText || 'Image failed to load'}
-          </Box>
+          (() => {
+            const errorMessage = block.altText
+              ? `Failed to load image: ${block.altText}`
+              : 'Image failed to load';
+            return (
+              <Box
+                css={styles.imageError(width, height, theme)}
+                width={width}
+                height={height}
+                role="img"
+                aria-label={errorMessage}
+              >
+                {errorMessage}
+              </Box>
+            );
+          })()
         ) : (
           <Box
             css={styles.image(block.imageUrl, width, height)}

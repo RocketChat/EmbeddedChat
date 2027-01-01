@@ -13,9 +13,13 @@ export const ImageBlockStyles = {
     overflow: hidden;
   `,
 
-  imageError: (width, height) => css`
-    box-shadow: 0 0 0px 1px rgba(204, 204, 204, 38%);
-    background-color: rgba(204, 204, 204, 20%);
+  imageError: (width, height, theme) => css`
+    box-shadow: 0 0 0px 1px
+      ${theme?.colors?.border || 'rgba(204, 204, 204, 38%)'};
+    background-color: ${theme?.colors?.secondary || 'rgba(204, 204, 204, 20%)'};
+    color: ${theme?.colors?.mutedForeground ||
+    theme?.colors?.foreground ||
+    'inherit'};
     width: ${String(width)}px;
     height: ${String(height)}px;
     display: flex;
