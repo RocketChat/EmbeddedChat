@@ -5,6 +5,48 @@ import { Box, Avatar, useTheme } from '@embeddedchat/ui-elements';
 import AttachmentMetadata from './AttachmentMetadata';
 import RCContext from '../../context/RCInstance';
 
+const resolveAudioUrl = (host, rawPath) => {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) {
+    return '';
+  }
+
+  const trimmedPath = rawPath.trim();
+  if (/^(https?:|blob:|data:)/i.test(trimmedPath)) {
+    return trimmedPath;
+  }
+
+  if (typeof host !== 'string' || !host.trim()) {
+    return trimmedPath;
+  }
+
+  const normalizedHost = host.trim().replace(/\/+$/, '');
+  const normalizedPath = trimmedPath.startsWith('/')
+    ? trimmedPath
+    : `/${trimmedPath}`;
+
+  try {
+    const baseUrl = new URL(normalizedHost);
+    const basePath = baseUrl.pathname.replace(/\/+$/, '');
+    if (
+      basePath &&
+      basePath !== '/' &&
+      (normalizedPath === basePath || normalizedPath.startsWith(`${basePath}/`))
+    ) {
+      return `${baseUrl.origin}${normalizedPath}`;
+    }
+    return `${baseUrl.origin}${basePath}${normalizedPath}`;
+  } catch {
+    if (
+      normalizedHost.startsWith('/') &&
+      (normalizedPath === normalizedHost ||
+        normalizedPath.startsWith(`${normalizedHost}/`))
+    ) {
+      return normalizedPath;
+    }
+    return `${normalizedHost}${normalizedPath}`;
+  }
+};
+
 const AudioAttachment = ({
   attachment,
   host,
@@ -16,11 +58,10 @@ const AudioAttachment = ({
   const { RCInstance } = useContext(RCContext);
   const { theme } = useTheme();
   const getUserAvatarUrl = (icon) => {
-    const instanceHost = RCInstance.getHost();
-    const URL = `${instanceHost}${icon}`;
-    return URL;
+    const instanceHost = RCInstance?.getHost?.() ?? host;
+    return resolveAudioUrl(instanceHost, icon);
   };
-  const { authorIcon, authorName } = author;
+  const { authorIcon, authorName } = author || {};
 
   const [isExpanded, setIsExpanded] = useState(true);
   const toggleExpanded = () => {
@@ -76,7 +117,12 @@ const AudioAttachment = ({
         >
           <AttachmentMetadata
             attachment={attachment}
-            url={host + (attachment.title_url || attachment.audio_url)}
+            url={resolveAudioUrl(
+              host,
+              attachment.title_link ||
+                attachment.title_url ||
+                attachment.audio_url
+            )}
             variantStyles={variantStyles}
             msg={msg}
             onExpandCollapseClick={toggleExpanded}
@@ -85,7 +131,7 @@ const AudioAttachment = ({
         </Box>
         {isExpanded && (
           <audio
-            src={host + attachment.audio_url}
+            src={resolveAudioUrl(host, attachment.audio_url)}
             style={{ maxHeight: '100%', maxWidth: '100%' }}
             controls
           />
@@ -136,15 +182,17 @@ const AudioAttachment = ({
                 )}
                 <AttachmentMetadata
                   attachment={nestedAttachment}
-                  url={
-                    host +
-                    (nestedAttachment.title_url || nestedAttachment.audio_url)
-                  }
+                  url={resolveAudioUrl(
+                    host,
+                    nestedAttachment.title_link ||
+                      nestedAttachment.title_url ||
+                      nestedAttachment.audio_url
+                  )}
                   variantStyles={variantStyles}
                 />
                 <audio
-                  src={host + nestedAttachment.audio_url}
-                  width="100%"
+                  src={resolveAudioUrl(host, nestedAttachment.audio_url)}
+                  style={{ maxHeight: '100%', maxWidth: '100%' }}
                   controls
                 />
               </Box>
