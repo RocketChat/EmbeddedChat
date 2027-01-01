@@ -24,6 +24,7 @@ import { MessageBody } from './MessageBody';
 import { MessageReactions } from './MessageReactions';
 import { MessageMetrics } from './MessageMetrics';
 import { MessageToolbox } from './MessageToolbox';
+import ThreadReplyLabel from './ThreadReplyLabel';
 import { MessageDivider } from './MessageDivider';
 import MessageAvatarContainer from './MessageAvatarContainer';
 import MessageBodyContainer from './MessageBodyContainer';
@@ -287,6 +288,12 @@ const Message = ({
               })}
             />
           )}
+          {message.tmid && type !== 'thread' && !isInSidebar && (
+            <ThreadReplyLabel
+              threadId={message.tmid}
+              handleOpenThread={handleOpenThread}
+            />
+          )}
           {!message.t ? (
             <>
               <MessageBody
@@ -353,7 +360,7 @@ const Message = ({
                       setMessageToReport(message._id);
                       toggleShowReportMessage();
                     }}
-                    isThreadMessage={type === 'thread'}
+                    isThreadMessage={type === 'thread' || Boolean(message.tmid)}
                     variantStyles={variantStyles}
                   />
                 ) : (
