@@ -37,12 +37,17 @@ const findLink = (text, start) => {
   const urlStart = labelEnd + 2;
   let depth = 1;
   for (let index = urlStart; index < text.length; index += 1) {
+    if (/\s/.test(text[index])) return null;
+    if (text[index] === '\\' && ['(', ')', '\\'].includes(text[index + 1])) {
+      index += 1;
+      continue;
+    }
     if (text[index] === '(') depth += 1;
     if (text[index] === ')') depth -= 1;
     if (depth === 0) {
       return {
         label: text.slice(start + 1, labelEnd),
-        url: text.slice(urlStart, index),
+        url: text.slice(urlStart, index).replace(/\\([()\\])/g, '$1'),
         end: index + 1,
       };
     }
