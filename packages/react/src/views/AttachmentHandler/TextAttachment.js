@@ -10,6 +10,7 @@ import { Markdown } from '../Markdown';
 import AudioAttachment from './AudioAttachment';
 import VideoAttachment from './VideoAttachment';
 import ImageAttachment from './ImageAttachment';
+import resolveAttachmentUrl from './resolveAttachmentUrl';
 
 const FileAttachment = ({
   attachment,
@@ -22,10 +23,14 @@ const FileAttachment = ({
   const { theme, mode } = useTheme();
   const [isExpanded, setIsExpanded] = useState(true);
 
-  const getUserAvatarUrl = (icon) => {
-    const instanceHost = RCInstance.getHost();
-    return `${instanceHost}${icon}`;
-  };
+  const resolvedHost = RCInstance?.getHost?.() ?? host;
+
+  const getUserAvatarUrl = (icon) => resolveAttachmentUrl(resolvedHost, icon);
+
+  const resolvedTitleLink = resolveAttachmentUrl(
+    resolvedHost,
+    attachment?.title_link
+  );
 
   const toggleExpanded = () => {
     setIsExpanded((prevState) => !prevState);
@@ -153,7 +158,7 @@ const FileAttachment = ({
         {!attachment?.text && !attachment?.attachments && (
           <AttachmentMetadata
             attachment={attachment}
-            url={host + attachment.title_link}
+            url={resolvedTitleLink}
             variantStyles={variantStyles}
             msg={msg}
             onExpandCollapseClick={toggleExpanded}
@@ -205,8 +210,12 @@ const FileAttachment = ({
                   `}
                 >
                   <a
-                    href={host + attachment.title_link}
-                    download={attachment.title_link_download}
+                    href={resolvedTitleLink || undefined}
+                    download={
+                      resolvedTitleLink
+                        ? attachment.title_link_download
+                        : undefined
+                    }
                     css={css`
                       text-decoration: none;
                       font-size: 0.875rem;
@@ -397,7 +406,10 @@ const FileAttachment = ({
                 {!nestedAttachment?.text && !nestedAttachment?.attachments && (
                   <AttachmentMetadata
                     attachment={nestedAttachment}
-                    url={host + (nestedAttachment?.title_link || '')}
+                    url={resolveAttachmentUrl(
+                      resolvedHost,
+                      nestedAttachment?.title_link
+                    )}
                     variantStyles={variantStyles}
                     onExpandCollapseClick={toggleExpanded}
                     isExpanded={isExpanded}
@@ -443,19 +455,31 @@ const FileAttachment = ({
                             line-height: normal;
                           `}
                         >
-                          <a
-                            href={host + (nestedAttachment?.title_link || ' ')}
-                            download={nestedAttachment?.title_link_download}
-                            css={css`
-                              text-decoration: none;
-                              font-size: 0.875rem;
-                              &:hover {
-                                text-decoration: underline;
-                              }
-                            `}
-                          >
-                            {nestedAttachment?.title}
-                          </a>
+                          {(() => {
+                            const nestedHref = resolveAttachmentUrl(
+                              resolvedHost,
+                              nestedAttachment?.title_link
+                            );
+                            return (
+                              <a
+                                href={nestedHref || undefined}
+                                download={
+                                  nestedHref
+                                    ? nestedAttachment?.title_link_download
+                                    : undefined
+                                }
+                                css={css`
+                                  text-decoration: none;
+                                  font-size: 0.875rem;
+                                  &:hover {
+                                    text-decoration: underline;
+                                  }
+                                `}
+                              >
+                                {nestedAttachment?.title}
+                              </a>
+                            );
+                          })()}
                           <Box
                             css={css`
                               font-size: 0.75rem;
