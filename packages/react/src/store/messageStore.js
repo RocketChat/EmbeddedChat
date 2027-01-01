@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import cloneArray from '../lib/cloneArray';
 import { upsertMessage } from '../lib/messageListHelpers';
 
+let highlightClearTimer = null;
+
 const useMessageStore = create((set, get) => ({
   messages: [],
   isMessageLoaded: false,
@@ -10,6 +12,9 @@ const useMessageStore = create((set, get) => ({
   editMessage: {},
   deletedMessage: {},
   messagesOffset: 0,
+  isViewingOlderHistory: false,
+  highlightedMessageId: null,
+  highlightSeq: 0,
   quoteMessage: [],
   deleteMessageRoles: {},
   deleteOwnMessageRoles: {},
@@ -21,6 +26,42 @@ const useMessageStore = create((set, get) => ({
   threadMainMessage: null,
   headerTitle: null,
   setFilter: (filter) => set(() => ({ filtered: filter })),
+  setIsViewingOlderHistory: (isViewingOlderHistory) =>
+    set(() => ({ isViewingOlderHistory: Boolean(isViewingOlderHistory) })),
+  setHighlightedMessageId: (highlightedMessageId) =>
+    set(() => ({ highlightedMessageId })),
+  scheduleHighlightClear: (messageId, durationMs = 2000) => {
+    if (highlightClearTimer) {
+      clearTimeout(highlightClearTimer);
+      highlightClearTimer = null;
+    }
+    if (messageId) {
+      highlightClearTimer = setTimeout(() => {
+        highlightClearTimer = null;
+        if (get().highlightedMessageId === messageId) {
+          set(() => ({ highlightedMessageId: null }));
+        }
+      }, durationMs);
+    }
+  },
+  triggerHighlight: (messageId, durationMs = 2000) => {
+    if (highlightClearTimer) {
+      clearTimeout(highlightClearTimer);
+      highlightClearTimer = null;
+    }
+    set((state) => ({
+      highlightedMessageId: messageId,
+      highlightSeq: messageId ? state.highlightSeq + 1 : state.highlightSeq,
+    }));
+    if (messageId && durationMs > 0) {
+      highlightClearTimer = setTimeout(() => {
+        highlightClearTimer = null;
+        if (get().highlightedMessageId === messageId) {
+          set(() => ({ highlightedMessageId: null }));
+        }
+      }, durationMs);
+    }
+  },
   setMessages: (newMessages, append = false) =>
     set((state) => {
       const allMessages = append
@@ -41,7 +82,7 @@ const useMessageStore = create((set, get) => ({
           threadMessages: upsertMessage(state.threadMessages, message),
         }));
       }
-    } else {
+    } else if (!get().isViewingOlderHistory) {
       set((state) => ({
         messages: upsertMessage(state.messages, message),
       }));

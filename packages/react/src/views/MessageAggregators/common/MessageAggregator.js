@@ -7,19 +7,18 @@ import {
   useTheme,
   ActionButton,
   Icon,
-  lighten,
-  darken,
 } from '@embeddedchat/ui-elements';
 import { MessageDivider } from '../../Message/MessageDivider';
 import Message from '../../Message/Message';
 import getMessageAggregatorStyles from './MessageAggregator.styles';
-import { useMessageStore, useSidebarStore } from '../../../store';
+import { useMessageStore } from '../../../store';
 import { useSetMessageList } from '../../../hooks/useSetMessageList';
 import LoadingIndicator from './LoadingIndicator';
 import NoMessagesIndicator from './NoMessageIndicator';
 import FileDisplay from '../../FileMessage/FileMessage';
 import useSetExclusiveState from '../../../hooks/useSetExclusiveState';
 import { useRCContext } from '../../../context/RCInstance';
+import { useJumpToMessage } from '../../../hooks/useJumpToMessage';
 
 export const MessageAggregator = ({
   title,
@@ -35,7 +34,6 @@ export const MessageAggregator = ({
   viewType = 'Sidebar',
 }) => {
   const { theme } = useTheme();
-  const { mode } = useTheme();
   const styles = getMessageAggregatorStyles(theme);
   const setExclusiveState = useSetExclusiveState();
   const { ECOptions } = useRCContext();
@@ -53,79 +51,14 @@ export const MessageAggregator = ({
     shouldRender
   );
 
-  const setShowSidebar = useSidebarStore((state) => state.setShowSidebar);
-  const openThread = useMessageStore((state) => state.openThread);
-  const closeThread = useMessageStore((state) => state.closeThread);
+  const { jumpToMessage } = useJumpToMessage();
 
   const setJumpToMessage = (msg) => {
     if (!msg || !msg._id) {
       console.error('Invalid message object:', msg);
       return;
     }
-
-    const { _id: msgId, tmid: threadId } = msg;
-
-    if (msgId) {
-      let element;
-      if (threadId) {
-        const parentMessage = messages.find((m) => m._id === threadId);
-
-        if (parentMessage) {
-          closeThread();
-
-          setTimeout(() => {
-            openThread(parentMessage);
-            setShowSidebar(false);
-
-            setTimeout(() => {
-              const childElement = document.getElementById(
-                `ec-message-body-${msgId}`
-              );
-              element = childElement.closest('.ec-message');
-
-              if (element) {
-                element.scrollIntoView({
-                  behavior: 'smooth',
-                  block: 'nearest',
-                });
-
-                element.style.backgroundColor =
-                  mode === 'light'
-                    ? lighten(theme.colors.warning, 0.85)
-                    : darken(theme.colors.warningForeground, 0.75);
-
-                setTimeout(() => {
-                  element.style.backgroundColor = '';
-                }, 2000);
-              }
-            }, 300);
-          }, 300);
-        }
-      } else {
-        closeThread();
-
-        setTimeout(() => {
-          const childElement = document.getElementById(
-            `ec-message-body-${msgId}`
-          );
-          element = childElement.closest('.ec-message');
-
-          if (element) {
-            setShowSidebar(false);
-            element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-
-            element.style.backgroundColor =
-              mode === 'light'
-                ? lighten(theme.colors.warning, 0.85)
-                : darken(theme.colors.warningForeground, 0.75);
-
-            setTimeout(() => {
-              element.style.backgroundColor = '';
-            }, 2000);
-          }
-        }, 300);
-      }
-    }
+    jumpToMessage(msg);
   };
 
   const isMessageNewDay = (current, previous) =>

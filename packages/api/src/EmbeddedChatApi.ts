@@ -650,6 +650,58 @@ export default class EmbeddedChatApi {
     }
   }
 
+  async getSurroundingMessages(
+    messageId: string,
+    anonymousMode = false,
+    isChannelPrivate = false,
+    count = 20
+  ): Promise<any> {
+    if (!messageId) {
+      return { success: false, messages: [] };
+    }
+
+    const encodedId = encodeURIComponent(messageId);
+    const endpoint = anonymousMode
+      ? `/v1/channels.anonymousread?roomId=${this.rid}&aroundId=${encodedId}&count=${count}`
+      : `/v1/rooms.history?roomId=${this.rid}&aroundId=${encodedId}&count=${count}`;
+
+    try {
+      const response = await this._restRequest(endpoint);
+      if (
+        response?.success &&
+        Array.isArray(response.messages) &&
+        response.messages.some((m: any) => m?._id === messageId)
+      ) {
+        return response;
+      }
+    } catch (err: any) {
+      console.error(err instanceof Error ? err.message : String(err));
+    }
+
+    // Fallback for Rocket.Chat servers older than 8.9 where aroundId is unsupported
+    if (!anonymousMode && typeof this.sdk?.call === "function") {
+      try {
+        const ddpResult = await this.sdk.call(
+          "loadSurroundingMessages",
+          { _id: messageId, rid: this.rid },
+          count
+        );
+        if (Array.isArray(ddpResult?.messages)) {
+          return {
+            success: true,
+            messages: ddpResult.messages,
+            moreBefore: ddpResult.moreBefore,
+            moreAfter: ddpResult.moreAfter,
+          };
+        }
+      } catch (err: any) {
+        console.error(err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    return { success: false, messages: [] };
+  }
+
   async getChannelRoles(isChannelPrivate = false) {
     const roomType = isChannelPrivate ? "groups" : "channels";
     try {

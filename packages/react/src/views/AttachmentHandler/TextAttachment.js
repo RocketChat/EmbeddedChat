@@ -10,6 +10,10 @@ import { Markdown } from '../Markdown';
 import AudioAttachment from './AudioAttachment';
 import VideoAttachment from './VideoAttachment';
 import ImageAttachment from './ImageAttachment';
+import {
+  getMessageIdFromLink,
+  useJumpToMessage,
+} from '../../hooks/useJumpToMessage';
 
 const FileAttachment = ({
   attachment,
@@ -19,8 +23,9 @@ const FileAttachment = ({
   msg,
 }) => {
   const { RCInstance } = useContext(RCContext);
-  const { theme, mode } = useTheme();
+  const { theme } = useTheme();
   const [isExpanded, setIsExpanded] = useState(true);
+  const { jumpToMessage } = useJumpToMessage();
 
   const getUserAvatarUrl = (icon) => {
     const instanceHost = RCInstance.getHost();
@@ -31,41 +36,33 @@ const FileAttachment = ({
     setIsExpanded((prevState) => !prevState);
   };
 
-  const getMessageIdFromAttachment = (quoteAttachment) => {
-    const link = quoteAttachment?.title_link || quoteAttachment?.message_link;
-    if (!link) return null;
+  const handleQuoteClick = (e, quoteAttachment) => {
+    if (e?.target?.closest?.('a, button')) {
+      return;
+    }
+    jumpToMessage(quoteAttachment);
+  };
 
-    try {
-      const query = link.includes('?') ? link.split('?')[1] : '';
-      const params = new URLSearchParams(query);
-      return params.get('msg');
-    } catch {
-      return null;
+  const handleQuoteKeyDown = (e, quoteAttachment) => {
+    if (
+      e.target !== e.currentTarget ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.nativeEvent?.isComposing
+    ) {
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      jumpToMessage(quoteAttachment);
     }
   };
 
-  const handleQuoteClick = (quoteAttachment) => {
-    const msgId = getMessageIdFromAttachment(quoteAttachment);
-    if (!msgId) return;
-
-    const element = document.getElementById(`ec-message-body-${msgId}`);
-    if (!element) return;
-
-    const container = element.closest('.ec-message');
-    if (!container) return;
-
-    container.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-    const highlightColor =
-      mode === 'light' ? theme.colors.warningForeground : theme.colors.warning;
-
-    container.style.transition = 'background-color 1s ease-out';
-    container.style.backgroundColor = highlightColor;
-
-    setTimeout(() => {
-      container.style.backgroundColor = '';
-    }, 2000);
-  };
+  const hasQuoteTarget = Boolean(
+    getMessageIdFromLink(attachment?.title_link || attachment?.message_link)
+  );
 
   const getTimeString = (ts) => {
     if (!ts) return null;
@@ -134,7 +131,18 @@ const FileAttachment = ({
             <Box>@{attachment?.author_name}</Box>
             {getTimeString(attachment?.ts) && (
               <Box
-                onClick={() => handleQuoteClick(attachment)}
+                role={hasQuoteTarget ? 'button' : undefined}
+                tabIndex={hasQuoteTarget ? 0 : undefined}
+                onClick={
+                  hasQuoteTarget
+                    ? (e) => handleQuoteClick(e, attachment)
+                    : undefined
+                }
+                onKeyDown={
+                  hasQuoteTarget
+                    ? (e) => handleQuoteKeyDown(e, attachment)
+                    : undefined
+                }
                 css={css`
                   font-size: 0.75rem;
                   color: ${theme.colors.mutedForeground};
@@ -162,6 +170,11 @@ const FileAttachment = ({
         )}
         {isExpanded && (attachment?.title_link || attachment?.text) && (
           <Box
+            onClick={
+              hasQuoteTarget
+                ? (e) => handleQuoteClick(e, attachment)
+                : undefined
+            }
             css={css`
               margin-top: 0.5rem;
               white-space: pre-line;
@@ -170,6 +183,7 @@ const FileAttachment = ({
               border-radius: 4px;
               border: 1px solid ${theme.colors.border};
               line-height: normal;
+              ${hasQuoteTarget ? 'cursor: pointer;' : ''}
             `}
           >
             {attachment?.text ? (
@@ -375,21 +389,44 @@ const FileAttachment = ({
                         size="1.2em"
                       />
                       <Box>@{nestedAttachment?.author_name}</Box>
-                      {getTimeString(nestedAttachment?.ts) && (
-                        <Box
-                          onClick={() => handleQuoteClick(nestedAttachment)}
-                          css={css`
-                            font-size: 0.75rem;
-                            color: ${theme.colors.mutedForeground};
-                            cursor: pointer;
-                            &:hover {
-                              text-decoration: underline;
-                            }
-                          `}
-                        >
-                          {getTimeString(nestedAttachment.ts)}
-                        </Box>
-                      )}
+                      {getTimeString(nestedAttachment?.ts) &&
+                        (() => {
+                          const nestedTsHasTarget = Boolean(
+                            getMessageIdFromLink(
+                              nestedAttachment?.title_link ||
+                                nestedAttachment?.message_link
+                            )
+                          );
+                          return (
+                            <Box
+                              role={nestedTsHasTarget ? 'button' : undefined}
+                              tabIndex={nestedTsHasTarget ? 0 : undefined}
+                              onClick={
+                                nestedTsHasTarget
+                                  ? (e) => handleQuoteClick(e, nestedAttachment)
+                                  : undefined
+                              }
+                              onKeyDown={
+                                nestedTsHasTarget
+                                  ? (e) =>
+                                      handleQuoteKeyDown(e, nestedAttachment)
+                                  : undefined
+                              }
+                              css={css`
+                                font-size: 0.75rem;
+                                color: ${theme.colors.mutedForeground};
+                                ${nestedTsHasTarget ? 'cursor: pointer;' : ''}
+                                &:hover {
+                                  text-decoration: ${nestedTsHasTarget
+                                    ? 'underline'
+                                    : 'none'};
+                                }
+                              `}
+                            >
+                              {getTimeString(nestedAttachment.ts)}
+                            </Box>
+                          );
+                        })()}
                     </>
                   )}
                 </Box>
@@ -404,73 +441,90 @@ const FileAttachment = ({
                   />
                 )}
 
-                {isExpanded && (
-                  <Box
-                    css={css`
-                      margin-top: 0.5rem;
-                      white-space: pre-line;
-                    `}
-                  >
-                    {nestedAttachment?.text ? (
-                      nestedAttachment.text[0] === '[' ? (
-                        nestedAttachment.text.match(/\n(.*)/)?.[1] || ''
-                      ) : (
-                        <Markdown
-                          body={nestedAttachment.text}
-                          md={nestedAttachment.md}
-                          isReaction={false}
-                        />
+                {isExpanded &&
+                  (() => {
+                    const nestedHasQuoteTarget = Boolean(
+                      getMessageIdFromLink(
+                        nestedAttachment?.title_link ||
+                          nestedAttachment?.message_link
                       )
-                    ) : (
+                    );
+                    return (
                       <Box
+                        onClick={
+                          nestedHasQuoteTarget
+                            ? (e) => handleQuoteClick(e, nestedAttachment)
+                            : undefined
+                        }
                         css={css`
-                          display: flex;
-                          align-items: center;
                           margin-top: 0.5rem;
-                          background: ${theme.colors.background};
-                          padding: 8px 12px;
-                          border-radius: 4px;
-                          gap: 8px;
-                          border: 1px solid ${theme.colors.border};
+                          white-space: pre-line;
+                          ${nestedHasQuoteTarget ? 'cursor: pointer;' : ''}
                         `}
                       >
-                        <Icon name="file" size="40px" />
-                        <Box
-                          css={css`
-                            display: flex;
-                            flex-direction: column;
-                            gap: 2px;
-                            line-height: normal;
-                          `}
-                        >
-                          <a
-                            href={host + (nestedAttachment?.title_link || ' ')}
-                            download={nestedAttachment?.title_link_download}
-                            css={css`
-                              text-decoration: none;
-                              font-size: 0.875rem;
-                              &:hover {
-                                text-decoration: underline;
-                              }
-                            `}
-                          >
-                            {nestedAttachment?.title}
-                          </a>
+                        {nestedAttachment?.text ? (
+                          nestedAttachment.text[0] === '[' ? (
+                            nestedAttachment.text.match(/\n(.*)/)?.[1] || ''
+                          ) : (
+                            <Markdown
+                              body={nestedAttachment.text}
+                              md={nestedAttachment.md}
+                              isReaction={false}
+                            />
+                          )
+                        ) : (
                           <Box
                             css={css`
-                              font-size: 0.75rem;
+                              display: flex;
+                              align-items: center;
+                              margin-top: 0.5rem;
+                              background: ${theme.colors.background};
+                              padding: 8px 12px;
+                              border-radius: 4px;
+                              gap: 8px;
+                              border: 1px solid ${theme.colors.border};
                             `}
                           >
-                            {getFileSizeWithFormat(
-                              nestedAttachment?.size,
-                              nestedAttachment?.format
-                            )}
+                            <Icon name="file" size="40px" />
+                            <Box
+                              css={css`
+                                display: flex;
+                                flex-direction: column;
+                                gap: 2px;
+                                line-height: normal;
+                              `}
+                            >
+                              <a
+                                href={
+                                  host + (nestedAttachment?.title_link || ' ')
+                                }
+                                download={nestedAttachment?.title_link_download}
+                                css={css`
+                                  text-decoration: none;
+                                  font-size: 0.875rem;
+                                  &:hover {
+                                    text-decoration: underline;
+                                  }
+                                `}
+                              >
+                                {nestedAttachment?.title}
+                              </a>
+                              <Box
+                                css={css`
+                                  font-size: 0.75rem;
+                                `}
+                              >
+                                {getFileSizeWithFormat(
+                                  nestedAttachment?.size,
+                                  nestedAttachment?.format
+                                )}
+                              </Box>
+                            </Box>
                           </Box>
-                        </Box>
+                        )}
                       </Box>
-                    )}
-                  </Box>
-                )}
+                    );
+                  })()}
               </Box>
             );
           })}
