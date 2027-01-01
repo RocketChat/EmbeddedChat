@@ -14,13 +14,18 @@ const ActionsBlock = ({ className, block, surfaceRenderer }) => {
   `;
   const surfaceType = useSurfaceType();
 
-  const [showMoreVisible, setShowMoreVisible] = useState(
-    () => block.elements.length > 5 && surfaceType !== 'banner'
-  );
+  const blockKey = `${block.appId ?? ''}:${block.blockId ?? ''}`;
+
+  const [expandedBlockKey, setExpandedBlockKey] = useState(null);
+
+  const showMoreVisible =
+    expandedBlockKey !== blockKey &&
+    block.elements.length > 5 &&
+    surfaceType !== 'banner';
 
   const handleShowMoreClick = useCallback(() => {
-    setShowMoreVisible(false);
-  }, []);
+    setExpandedBlockKey(blockKey);
+  }, [blockKey]);
 
   const actionElements = useMemo(
     () =>
