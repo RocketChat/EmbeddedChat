@@ -288,4 +288,82 @@ describe('useJumpToMessage', () => {
       'strict-old',
     ]);
   });
+
+  it('opens parent thread and highlights reply when jumping to a thread reply (loaded and unloaded parent)', async () => {
+    const loadedParent = {
+      _id: 'parent-loaded',
+      ts: '2026-01-05T00:00:00.000Z',
+      msg: 'Parent',
+    };
+    const unloadedParent = {
+      _id: 'parent-unloaded',
+      ts: '2026-01-01T00:00:00.000Z',
+      msg: 'Old Parent',
+    };
+    const getSurroundingMessages = jest.fn(async (id) =>
+      id === 'parent-unloaded'
+        ? { success: true, messages: [unloadedParent] }
+        : { success: false, messages: [] }
+    );
+
+    useMessageStore.setState({
+      messages: [loadedParent],
+      isThreadOpen: false,
+      threadMainMessage: null,
+      highlightedMessageId: null,
+    });
+
+    mountHarness({ getSurroundingMessages });
+
+    let ok;
+    await act(async () => {
+      ok = await jumpFn({ _id: 'reply-1', tmid: 'parent-loaded' });
+    });
+    expect(ok).toBe(true);
+    expect(useMessageStore.getState().isThreadOpen).toBe(true);
+    expect(useMessageStore.getState().threadMainMessage._id).toBe(
+      'parent-loaded'
+    );
+    expect(useMessageStore.getState().highlightedMessageId).toBe('reply-1');
+
+    await act(async () => {
+      ok = await jumpFn({ _id: 'reply-2', tmid: 'parent-unloaded' });
+    });
+    expect(ok).toBe(true);
+    expect(getSurroundingMessages).toHaveBeenCalledWith(
+      'parent-unloaded',
+      false,
+      false
+    );
+    expect(useMessageStore.getState().threadMainMessage._id).toBe(
+      'parent-unloaded'
+    );
+    expect(useMessageStore.getState().isViewingOlderHistory).toBe(true);
+    expect(useMessageStore.getState().highlightedMessageId).toBe('reply-2');
+  });
+
+  it('increments highlightSeq on repeat jump to same message and clears on triggerHighlight(null)', async () => {
+    useMessageStore.setState({
+      messages: [{ _id: 'm1', ts: '2026-01-05T00:00:00.000Z', msg: 'Hi' }],
+      highlightedMessageId: null,
+      highlightSeq: 0,
+    });
+    mountHarness();
+
+    await act(async () => {
+      await jumpFn({ _id: 'm1' });
+    });
+    const seq1 = useMessageStore.getState().highlightSeq;
+    expect(useMessageStore.getState().highlightedMessageId).toBe('m1');
+
+    await act(async () => {
+      await jumpFn({ _id: 'm1' });
+    });
+    expect(useMessageStore.getState().highlightSeq).toBe(seq1 + 1);
+
+    act(() => {
+      useMessageStore.getState().triggerHighlight(null);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBeNull();
+  });
 });

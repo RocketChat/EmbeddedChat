@@ -40,6 +40,23 @@ const FileAttachment = ({
     jumpToMessage(quoteAttachment);
   };
 
+  const handleQuoteKeyDown = (e, quoteAttachment) => {
+    if (
+      e.target !== e.currentTarget ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      e.nativeEvent?.isComposing
+    ) {
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleQuoteClick(quoteAttachment);
+    }
+  };
+
   const hasQuoteTarget = Boolean(
     getMessageIdFromLink(attachment?.title_link || attachment?.message_link)
   );
@@ -139,8 +156,15 @@ const FileAttachment = ({
         )}
         {isExpanded && (attachment?.title_link || attachment?.text) && (
           <Box
+            role={hasQuoteTarget ? 'button' : undefined}
+            tabIndex={hasQuoteTarget ? 0 : undefined}
             onClick={
               hasQuoteTarget ? () => handleQuoteClick(attachment) : undefined
+            }
+            onKeyDown={
+              hasQuoteTarget
+                ? (e) => handleQuoteKeyDown(e, attachment)
+                : undefined
             }
             css={css`
               margin-top: 0.5rem;
@@ -385,73 +409,97 @@ const FileAttachment = ({
                   />
                 )}
 
-                {isExpanded && (
-                  <Box
-                    css={css`
-                      margin-top: 0.5rem;
-                      white-space: pre-line;
-                    `}
-                  >
-                    {nestedAttachment?.text ? (
-                      nestedAttachment.text[0] === '[' ? (
-                        nestedAttachment.text.match(/\n(.*)/)?.[1] || ''
-                      ) : (
-                        <Markdown
-                          body={nestedAttachment.text}
-                          md={nestedAttachment.md}
-                          isReaction={false}
-                        />
+                {isExpanded &&
+                  (() => {
+                    const nestedHasQuoteTarget = Boolean(
+                      getMessageIdFromLink(
+                        nestedAttachment?.title_link ||
+                          nestedAttachment?.message_link
                       )
-                    ) : (
+                    );
+                    return (
                       <Box
+                        role={nestedHasQuoteTarget ? 'button' : undefined}
+                        tabIndex={nestedHasQuoteTarget ? 0 : undefined}
+                        onClick={
+                          nestedHasQuoteTarget
+                            ? () => handleQuoteClick(nestedAttachment)
+                            : undefined
+                        }
+                        onKeyDown={
+                          nestedHasQuoteTarget
+                            ? (e) => handleQuoteKeyDown(e, nestedAttachment)
+                            : undefined
+                        }
                         css={css`
-                          display: flex;
-                          align-items: center;
                           margin-top: 0.5rem;
-                          background: ${theme.colors.background};
-                          padding: 8px 12px;
-                          border-radius: 4px;
-                          gap: 8px;
-                          border: 1px solid ${theme.colors.border};
+                          white-space: pre-line;
+                          ${nestedHasQuoteTarget ? 'cursor: pointer;' : ''}
                         `}
                       >
-                        <Icon name="file" size="40px" />
-                        <Box
-                          css={css`
-                            display: flex;
-                            flex-direction: column;
-                            gap: 2px;
-                            line-height: normal;
-                          `}
-                        >
-                          <a
-                            href={host + (nestedAttachment?.title_link || ' ')}
-                            download={nestedAttachment?.title_link_download}
-                            css={css`
-                              text-decoration: none;
-                              font-size: 0.875rem;
-                              &:hover {
-                                text-decoration: underline;
-                              }
-                            `}
-                          >
-                            {nestedAttachment?.title}
-                          </a>
+                        {nestedAttachment?.text ? (
+                          nestedAttachment.text[0] === '[' ? (
+                            nestedAttachment.text.match(/\n(.*)/)?.[1] || ''
+                          ) : (
+                            <Markdown
+                              body={nestedAttachment.text}
+                              md={nestedAttachment.md}
+                              isReaction={false}
+                            />
+                          )
+                        ) : (
                           <Box
                             css={css`
-                              font-size: 0.75rem;
+                              display: flex;
+                              align-items: center;
+                              margin-top: 0.5rem;
+                              background: ${theme.colors.background};
+                              padding: 8px 12px;
+                              border-radius: 4px;
+                              gap: 8px;
+                              border: 1px solid ${theme.colors.border};
                             `}
                           >
-                            {getFileSizeWithFormat(
-                              nestedAttachment?.size,
-                              nestedAttachment?.format
-                            )}
+                            <Icon name="file" size="40px" />
+                            <Box
+                              css={css`
+                                display: flex;
+                                flex-direction: column;
+                                gap: 2px;
+                                line-height: normal;
+                              `}
+                            >
+                              <a
+                                href={
+                                  host + (nestedAttachment?.title_link || ' ')
+                                }
+                                download={nestedAttachment?.title_link_download}
+                                css={css`
+                                  text-decoration: none;
+                                  font-size: 0.875rem;
+                                  &:hover {
+                                    text-decoration: underline;
+                                  }
+                                `}
+                              >
+                                {nestedAttachment?.title}
+                              </a>
+                              <Box
+                                css={css`
+                                  font-size: 0.75rem;
+                                `}
+                              >
+                                {getFileSizeWithFormat(
+                                  nestedAttachment?.size,
+                                  nestedAttachment?.format
+                                )}
+                              </Box>
+                            </Box>
                           </Box>
-                        </Box>
+                        )}
                       </Box>
-                    )}
-                  </Box>
-                )}
+                    );
+                  })()}
               </Box>
             );
           })}

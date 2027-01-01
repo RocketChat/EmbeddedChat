@@ -81,6 +81,8 @@ const ChatBody = ({
   const highlightedMessageId = useMessageStore(
     (state) => state.highlightedMessageId
   );
+  const highlightSeq = useMessageStore((state) => state.highlightSeq);
+  const triggerHighlight = useMessageStore((state) => state.triggerHighlight);
   const loadingOlderRef = useRef(false);
   const loadingNewerRef = useRef(false);
 
@@ -231,6 +233,7 @@ const ChatBody = ({
   }, [clearUnreadDividerRef]);
 
   const handlePopupClick = async () => {
+    triggerHighlight(null);
     if (isViewingOlderHistory) {
       await getMessagesAndRoles(anonymousMode);
       setIsViewingOlderHistory(false);
@@ -320,9 +323,13 @@ const ChatBody = ({
             const newerList = Array.isArray(newerRes?.messages)
               ? newerRes.messages
               : [];
-            if (newerList.length > 0) {
+            const existingIds = new Set(messages.map((m) => m._id));
+            const unseenNewer = newerList.filter(
+              (m) => m?._id && !existingIds.has(m._id)
+            );
+            if (unseenNewer.length > 0) {
               const previousScrollTop = messageListRef.current.scrollTop;
-              const merged = [...newerList, ...messages].sort(
+              const merged = [...unseenNewer, ...messages].sort(
                 (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
               );
               setMessages(merged);
@@ -347,7 +354,14 @@ const ChatBody = ({
       }
     }
 
-    const isAtBottom = messageListRef?.current?.scrollTop === 0;
+    const isAtBottom =
+      !isViewingOlderHistory &&
+      Boolean(
+        messageListRef?.current &&
+          messageListRef.current.scrollTop +
+            messageListRef.current.clientHeight >=
+            messageListRef.current.scrollHeight - 10
+      );
     if (isAtBottom) {
       setPopupVisible(false);
       setIsUserScrolledUp(false);
@@ -404,6 +418,12 @@ const ChatBody = ({
   }, [messages, channelCatchUps, threadCatchUps, isViewingOlderHistory]);
 
   useEffect(() => {
+    if (isViewingOlderHistory) {
+      setHasMoreMessages(true);
+    }
+  }, [isViewingOlderHistory]);
+
+  useEffect(() => {
     if (!highlightedMessageId) return undefined;
     const frameId = requestAnimationFrame(() => {
       const targetBody = document.getElementById(
@@ -415,7 +435,13 @@ const ChatBody = ({
       }
     });
     return () => cancelAnimationFrame(frameId);
-  }, [highlightedMessageId, messages]);
+  }, [
+    highlightedMessageId,
+    highlightSeq,
+    messages,
+    threadMessages,
+    isThreadOpen,
+  ]);
 
   useEffect(() => {
     checkOverflow();

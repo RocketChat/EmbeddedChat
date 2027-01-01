@@ -14,6 +14,7 @@ const useMessageStore = create((set, get) => ({
   messagesOffset: 0,
   isViewingOlderHistory: false,
   highlightedMessageId: null,
+  highlightSeq: 0,
   quoteMessage: [],
   deleteMessageRoles: {},
   deleteOwnMessageRoles: {},
@@ -34,7 +35,10 @@ const useMessageStore = create((set, get) => ({
       clearTimeout(highlightClearTimer);
       highlightClearTimer = null;
     }
-    set(() => ({ highlightedMessageId: messageId }));
+    set((state) => ({
+      highlightedMessageId: messageId,
+      highlightSeq: messageId ? state.highlightSeq + 1 : state.highlightSeq,
+    }));
     if (messageId) {
       highlightClearTimer = setTimeout(() => {
         highlightClearTimer = null;

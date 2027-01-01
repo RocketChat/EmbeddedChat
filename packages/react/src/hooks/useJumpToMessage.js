@@ -26,6 +26,7 @@ export const useJumpToMessage = () => {
     (state) => state.setIsViewingOlderHistory
   );
   const triggerHighlight = useMessageStore((state) => state.triggerHighlight);
+  const openThread = useMessageStore((state) => state.openThread);
   const closeThread = useMessageStore((state) => state.closeThread);
   const setShowSidebar = useSidebarStore((state) => state.setShowSidebar);
   const isChannelPrivate = useChannelStore((state) => state.isChannelPrivate);
@@ -63,6 +64,67 @@ export const useJumpToMessage = () => {
 
       jumpRequestIdRef.current += 1;
       const requestId = jumpRequestIdRef.current;
+
+      const threadId = typeof target === 'object' ? target?.tmid : null;
+      if (threadId) {
+        let parentMessage = messages.find((m) => m?._id === threadId);
+        if (
+          !parentMessage &&
+          typeof RCInstance?.getSurroundingMessages === 'function'
+        ) {
+          try {
+            const parentRes = await RCInstance.getSurroundingMessages(
+              threadId,
+              Boolean(ECOptions?.anonymousMode),
+              isChannelPrivate
+            );
+            if (
+              !isMountedRef.current ||
+              requestId !== jumpRequestIdRef.current
+            ) {
+              return false;
+            }
+            const fetched = Array.isArray(parentRes?.messages)
+              ? parentRes.messages
+              : [];
+            parentMessage = fetched.find((m) => m?._id === threadId);
+            if (parentMessage) {
+              const sorted = [...fetched].sort(
+                (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+              );
+              setIsViewingOlderHistory(true);
+              setMessagesOffset(sorted.length);
+              setMessages(sorted);
+            }
+          } catch (error) {
+            console.error('Error loading parent thread message:', error);
+            if (
+              isMountedRef.current &&
+              requestId === jumpRequestIdRef.current
+            ) {
+              dispatchToastMessage({
+                type: 'error',
+                message: 'Failed to load parent thread message.',
+              });
+            }
+            return false;
+          }
+        }
+
+        if (!parentMessage) {
+          dispatchToastMessage({
+            type: 'error',
+            message:
+              'Could not load the parent thread message. It may have been deleted or you lack access.',
+          });
+          return false;
+        }
+
+        setShowSidebar(false);
+        openThread(parentMessage);
+        triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+        return true;
+      }
 
       closeThread();
       setShowSidebar(false);
@@ -144,6 +206,7 @@ export const useJumpToMessage = () => {
       findMessageElement,
       isChannelPrivate,
       messages,
+      openThread,
       setIsViewingOlderHistory,
       setMessages,
       setMessagesOffset,
