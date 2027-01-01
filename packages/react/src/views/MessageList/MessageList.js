@@ -29,7 +29,8 @@ const MessageList = ({
   const isMessageNewDay = (current, previous) =>
     !previous || !isSameDay(new Date(current.ts), new Date(previous.ts));
 
-  const filteredMessages = messages.filter((msg) => !msg.tmid);
+  // tshow marks thread replies that were also sent to the channel
+  const filteredMessages = messages.filter((msg) => !msg.tmid || msg.tshow);
 
   const reportedMessage = messages.find((msg) => msg._id === messageToReport);
 

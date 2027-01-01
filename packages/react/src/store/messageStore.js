@@ -41,7 +41,8 @@ const useMessageStore = create((set, get) => ({
           threadMessages: upsertMessage(state.threadMessages, message),
         }));
       }
-    } else {
+    }
+    if (!message.tmid || message.tshow || !enableThreads) {
       set((state) => ({
         messages: upsertMessage(state.messages, message),
       }));
@@ -56,6 +57,7 @@ const useMessageStore = create((set, get) => ({
         threadMessages: cloneArray(state.threadMessages).filter(
           (m) => m._id !== messageId
         ),
+        messages: state.messages.filter((m) => m._id !== messageId),
       }));
     }
     if (message) {

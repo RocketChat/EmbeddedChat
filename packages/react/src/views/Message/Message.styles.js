@@ -300,6 +300,27 @@ export const MessageMetricsStyles = {
   `,
 };
 
+export const getThreadReplyLabelStyles = (theme) => ({
+  label: css`
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: ${theme.colors.accentForeground};
+    &:not(:disabled) {
+      cursor: pointer;
+    }
+    &:not(:disabled):hover {
+      text-decoration: underline;
+    }
+  `,
+});
+
 export const getMessageReactionsStyles = (theme) => {
   const styles = {
     container: css`
