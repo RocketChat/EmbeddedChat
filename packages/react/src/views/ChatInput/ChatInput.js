@@ -255,7 +255,7 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     messageRef.current.value = draft || '';
     setDisableButton(!draft);
     setIsDraftRestored(!!draft);
-  }, [ECOptions.roomId, threadId]);
+  }, [ECOptions.roomId, threadId, userId, draftHost]);
 
   useEffect(() => {
     if (
