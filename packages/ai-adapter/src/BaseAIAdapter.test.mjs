@@ -73,6 +73,16 @@ describe("BaseAIAdapter.getSuggestions (#1635)", () => {
     ]);
   });
 
+  it("still strips list markers not followed by whitespace when not numeric", async () => {
+    const adapter = new StubAIAdapter({
+      text: "",
+      suggestions: ["1)Sure", "2.Ready", "-Thanks"],
+    });
+
+    const result = await adapter.getSuggestions([]);
+    assert.deepEqual(result, ["Sure", "Ready", "Thanks"]);
+  });
+
   it("strips participant prefixes while preserving colons in times and URLs", async () => {
     const adapter = new StubAIAdapter({
       text: "",
