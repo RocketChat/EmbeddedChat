@@ -73,10 +73,13 @@ const Message = ({
   const openThread = useMessageStore((state) => state.openThread);
   const { getStarredMessages, getPinnedMessages } = useFetchChatData();
   const dispatchToastMessage = useToastBarDispatch();
-  const { editMessage, setEditMessage } = useMessageStore((state) => ({
-    editMessage: state.editMessage,
-    setEditMessage: state.setEditMessage,
-  }));
+  const { editMessage, setEditMessage, highlightedMessageId } = useMessageStore(
+    (state) => ({
+      editMessage: state.editMessage,
+      setEditMessage: state.setEditMessage,
+      highlightedMessageId: state.highlightedMessageId,
+    })
+  );
   const deleteMessagePermissions = useMessageStore(
     (state) => state.deleteMessageRoles.roles
   );
@@ -263,6 +266,13 @@ const Message = ({
             : variantStyles.messageParent || styles.main,
           hoverStyle,
           editMessage._id === message._id && styles.messageEditing,
+          highlightedMessageId === message._id && {
+            backgroundColor:
+              mode === 'light'
+                ? 'rgba(245, 158, 11, 0.28)'
+                : 'rgba(245, 158, 11, 0.35)',
+            transition: 'background-color 0.4s ease-out',
+          },
         ]}
         style={styleOverrides}
       >

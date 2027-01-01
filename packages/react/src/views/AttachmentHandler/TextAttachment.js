@@ -10,6 +10,10 @@ import { Markdown } from '../Markdown';
 import AudioAttachment from './AudioAttachment';
 import VideoAttachment from './VideoAttachment';
 import ImageAttachment from './ImageAttachment';
+import {
+  getMessageIdFromLink,
+  useJumpToMessage,
+} from '../../hooks/useJumpToMessage';
 
 const FileAttachment = ({
   attachment,
@@ -19,8 +23,9 @@ const FileAttachment = ({
   msg,
 }) => {
   const { RCInstance } = useContext(RCContext);
-  const { theme, mode } = useTheme();
+  const { theme } = useTheme();
   const [isExpanded, setIsExpanded] = useState(true);
+  const { jumpToMessage } = useJumpToMessage();
 
   const getUserAvatarUrl = (icon) => {
     const instanceHost = RCInstance.getHost();
@@ -31,41 +36,13 @@ const FileAttachment = ({
     setIsExpanded((prevState) => !prevState);
   };
 
-  const getMessageIdFromAttachment = (quoteAttachment) => {
-    const link = quoteAttachment?.title_link || quoteAttachment?.message_link;
-    if (!link) return null;
-
-    try {
-      const query = link.includes('?') ? link.split('?')[1] : '';
-      const params = new URLSearchParams(query);
-      return params.get('msg');
-    } catch {
-      return null;
-    }
-  };
-
   const handleQuoteClick = (quoteAttachment) => {
-    const msgId = getMessageIdFromAttachment(quoteAttachment);
-    if (!msgId) return;
-
-    const element = document.getElementById(`ec-message-body-${msgId}`);
-    if (!element) return;
-
-    const container = element.closest('.ec-message');
-    if (!container) return;
-
-    container.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-    const highlightColor =
-      mode === 'light' ? theme.colors.warningForeground : theme.colors.warning;
-
-    container.style.transition = 'background-color 1s ease-out';
-    container.style.backgroundColor = highlightColor;
-
-    setTimeout(() => {
-      container.style.backgroundColor = '';
-    }, 2000);
+    jumpToMessage(quoteAttachment);
   };
+
+  const hasQuoteTarget = Boolean(
+    getMessageIdFromLink(attachment?.title_link || attachment?.message_link)
+  );
 
   const getTimeString = (ts) => {
     if (!ts) return null;
@@ -162,6 +139,9 @@ const FileAttachment = ({
         )}
         {isExpanded && (attachment?.title_link || attachment?.text) && (
           <Box
+            onClick={
+              hasQuoteTarget ? () => handleQuoteClick(attachment) : undefined
+            }
             css={css`
               margin-top: 0.5rem;
               white-space: pre-line;
@@ -170,6 +150,7 @@ const FileAttachment = ({
               border-radius: 4px;
               border: 1px solid ${theme.colors.border};
               line-height: normal;
+              ${hasQuoteTarget ? 'cursor: pointer;' : ''}
             `}
           >
             {attachment?.text ? (

@@ -1,0 +1,291 @@
+/** @jest-environment jsdom */
+/* eslint-env es2020, jest */
+import React, { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import RCContext from '../context/RCInstance';
+import { useChannelStore, useMessageStore, useSidebarStore } from '../store';
+import { useJumpToMessage } from './useJumpToMessage';
+
+const mockToastDispatch = jest.fn();
+
+jest.mock('@embeddedchat/ui-elements', () => ({
+  alpha: (c) => c,
+  useTheme: () => ({
+    theme: {
+      colors: {
+        warning: '#f59e0b',
+        warningForeground: '#fef3c7',
+      },
+    },
+    mode: 'light',
+  }),
+  useToastBarDispatch: () => mockToastDispatch,
+}));
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function Harness({ rcInstance, anonymousMode = false, onReady }) {
+  const { jumpToMessage } = useJumpToMessage();
+  onReady(jumpToMessage);
+  return null;
+}
+
+describe('useJumpToMessage', () => {
+  let container;
+  let root;
+  let jumpFn;
+
+  beforeEach(() => {
+    globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+    jest.useFakeTimers();
+    mockToastDispatch.mockClear();
+
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+
+    useMessageStore.setState({
+      messages: [],
+      isMessageLoaded: true,
+      messagesOffset: 0,
+      isViewingOlderHistory: false,
+      highlightedMessageId: null,
+      isThreadOpen: false,
+      threadMainMessage: null,
+    });
+    useChannelStore.setState({ isChannelPrivate: false });
+    useSidebarStore.setState({ showSidebar: true });
+  });
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  const mountHarness = (rcInstance, anonymousMode = false) => {
+    act(() => {
+      root.render(
+        <RCContext.Provider
+          value={{
+            RCInstance: rcInstance,
+            ECOptions: { anonymousMode },
+          }}
+        >
+          <Harness
+            rcInstance={rcInstance}
+            anonymousMode={anonymousMode}
+            onReady={(fn) => {
+              jumpFn = fn;
+            }}
+          />
+        </RCContext.Provider>
+      );
+    });
+  };
+
+  const addMessageDomNode = (msgId) => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'ec-message';
+    wrapper.scrollIntoView = jest.fn();
+    const body = document.createElement('div');
+    body.id = `ec-message-body-${msgId}`;
+    wrapper.appendChild(body);
+    document.body.appendChild(wrapper);
+    return wrapper;
+  };
+
+  it('scrolls and highlights immediately when target message is already in DOM', async () => {
+    const rcInstance = { getSurroundingMessages: jest.fn() };
+    const domNode = addMessageDomNode('msg-loaded');
+    mountHarness(rcInstance);
+
+    let result;
+    await act(async () => {
+      result = await jumpFn({
+        title_link: '/channel/general?msg=msg-loaded',
+      });
+    });
+
+    act(() => {
+      jest.advanceTimersByTime(20);
+    });
+
+    expect(result).toBe(true);
+    expect(rcInstance.getSurroundingMessages).not.toHaveBeenCalled();
+    expect(domNode.scrollIntoView).toHaveBeenCalledWith({
+      behavior: 'auto',
+      block: 'center',
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBe('msg-loaded');
+
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBeNull();
+  });
+
+  it('fetches surrounding messages for unloaded target, sorts newest-first, marks older history, and highlights', async () => {
+    const rcInstance = {
+      getSurroundingMessages: jest.fn(async () => ({
+        success: true,
+        messages: [
+          { _id: 'older-1', ts: '2026-01-01T10:00:00.000Z', msg: 'first' },
+          { _id: 'target-old', ts: '2026-01-01T10:05:00.000Z', msg: 'target' },
+          { _id: 'newer-1', ts: '2026-01-01T10:10:00.000Z', msg: 'last' },
+        ],
+      })),
+    };
+    mountHarness(rcInstance);
+
+    let jumpPromise;
+    await act(async () => {
+      jumpPromise = jumpFn({ _id: 'target-old' });
+    });
+    const ok = await jumpPromise;
+
+    expect(ok).toBe(true);
+    expect(rcInstance.getSurroundingMessages).toHaveBeenCalledWith(
+      'target-old',
+      false,
+      false
+    );
+
+    const state = useMessageStore.getState();
+    expect(state.isViewingOlderHistory).toBe(true);
+    expect(state.highlightedMessageId).toBe('target-old');
+    expect(state.messages.map((m) => m._id)).toEqual([
+      'newer-1',
+      'target-old',
+      'older-1',
+    ]);
+    expect(state.messagesOffset).toBe(3);
+
+    // Unmount caller immediately (simulating source quote message unmounting) and verify highlight still clears after 2s
+    act(() => {
+      root.unmount();
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBe('target-old');
+
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBeNull();
+  });
+
+  it('shows an error toast instead of crashing when target message is missing or deleted', async () => {
+    const rcInstance = {
+      getSurroundingMessages: jest.fn(async () => ({
+        success: false,
+        messages: [],
+      })),
+    };
+    mountHarness(rcInstance);
+
+    let ok;
+    await act(async () => {
+      ok = await jumpFn({ _id: 'deleted-msg' });
+    });
+
+    expect(ok).toBe(false);
+    expect(mockToastDispatch).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'error' })
+    );
+    expect(useMessageStore.getState().isViewingOlderHistory).toBe(false);
+  });
+
+  it('ignores stale jump response when a newer jump is triggered concurrently', async () => {
+    const first = deferred();
+    const second = deferred();
+    const rcInstance = {
+      getSurroundingMessages: jest
+        .fn()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise),
+    };
+    mountHarness(rcInstance);
+
+    let p1;
+    let p2;
+    await act(async () => {
+      p1 = jumpFn({ _id: 'first-target' });
+      p2 = jumpFn({ _id: 'second-target' });
+    });
+
+    await act(async () => {
+      second.resolve({
+        success: true,
+        messages: [
+          { _id: 'second-target', ts: '2026-01-02T00:00:00.000Z', msg: '2' },
+        ],
+      });
+    });
+    expect(await p2).toBe(true);
+
+    await act(async () => {
+      first.resolve({
+        success: true,
+        messages: [
+          { _id: 'first-target', ts: '2026-01-01T00:00:00.000Z', msg: '1' },
+        ],
+      });
+    });
+    expect(await p1).toBe(false);
+    expect(useMessageStore.getState().messages.map((m) => m._id)).toEqual([
+      'second-target',
+    ]);
+  });
+
+  it('works under React.StrictMode double-mount when target message is unloaded', async () => {
+    const rcInstance = {
+      getSurroundingMessages: jest.fn(async () => ({
+        success: true,
+        messages: [
+          { _id: 'strict-old', ts: '2026-01-01T00:00:00.000Z', msg: 'old' },
+        ],
+      })),
+    };
+
+    act(() => {
+      root.render(
+        <React.StrictMode>
+          <RCContext.Provider
+            value={{
+              RCInstance: rcInstance,
+              ECOptions: { anonymousMode: true },
+            }}
+          >
+            <Harness
+              rcInstance={rcInstance}
+              anonymousMode
+              onReady={(fn) => {
+                jumpFn = fn;
+              }}
+            />
+          </RCContext.Provider>
+        </React.StrictMode>
+      );
+    });
+
+    let ok;
+    await act(async () => {
+      ok = await jumpFn({ _id: 'strict-old' });
+    });
+
+    expect(ok).toBe(true);
+    expect(useMessageStore.getState().messages.map((m) => m._id)).toEqual([
+      'strict-old',
+    ]);
+  });
+});

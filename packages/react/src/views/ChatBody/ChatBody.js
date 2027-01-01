@@ -72,6 +72,17 @@ const ChatBody = ({
   const channelInfo = useChannelStore((state) => state.channelInfo);
   const isLoginIn = useLoginStore((state) => state.isLoginIn);
   const setMessages = useMessageStore((state) => state.setMessages);
+  const isViewingOlderHistory = useMessageStore(
+    (state) => state.isViewingOlderHistory
+  );
+  const setIsViewingOlderHistory = useMessageStore(
+    (state) => state.setIsViewingOlderHistory
+  );
+  const highlightedMessageId = useMessageStore(
+    (state) => state.highlightedMessageId
+  );
+  const loadingOlderRef = useRef(false);
+  const loadingNewerRef = useRef(false);
 
   const [isThreadOpen, threadMainMessage] = useMessageStore((state) => [
     state.isThreadOpen,
@@ -132,6 +143,16 @@ const ChatBody = ({
 
   const addMessage = useCallback(
     (message) => {
+      if (isViewingOlderHistory && !message.tmid) {
+        if (message.u.username !== username) {
+          setOtherUserMessage(true);
+          setPopupVisible(true);
+          if (!pendingFirstUnreadRef.current) {
+            pendingFirstUnreadRef.current = message._id;
+          }
+        }
+        return;
+      }
       if (message.u.username !== username) {
         const isScrolledUp = messageListRef?.current?.scrollTop !== 0;
         if (isScrolledUp && !('pinned' in message) && !('starred' in message)) {
@@ -144,7 +165,13 @@ const ChatBody = ({
       }
       upsertMessage(message, ECOptions?.enableThreads);
     },
-    [upsertMessage, ECOptions?.enableThreads, username, messageListRef]
+    [
+      isViewingOlderHistory,
+      upsertMessage,
+      ECOptions?.enableThreads,
+      username,
+      messageListRef,
+    ]
   );
 
   const onActionTriggerResponse = useCallback(
@@ -203,7 +230,12 @@ const ChatBody = ({
     }
   }, [clearUnreadDividerRef]);
 
-  const handlePopupClick = () => {
+  const handlePopupClick = async () => {
+    if (isViewingOlderHistory) {
+      await getMessagesAndRoles(anonymousMode);
+      setIsViewingOlderHistory(false);
+      setHasMoreMessages(true);
+    }
     // Set the unread divider to show above the first unread message
     if (pendingFirstUnreadRef.current) {
       setFirstUnreadMessageId(pendingFirstUnreadRef.current);
@@ -226,15 +258,20 @@ const ChatBody = ({
       if (
         messageListRef.current.scrollTop === 0 &&
         !loadingOlderMessages &&
+        !loadingOlderRef.current &&
         hasMoreMessages &&
         (isUserAuthenticatedRef.current || anonymousMode)
       ) {
+        loadingOlderRef.current = true;
         setLoadingOlderMessages(true);
 
         try {
+          const oldestLoaded = messages[messages.length - 1];
           const olderMessages = await RCInstance.getOlderMessages(
             anonymousMode,
-            { offset },
+            isViewingOlderHistory && oldestLoaded?.ts
+              ? { latest: oldestLoaded.ts }
+              : { offset },
             anonymousMode ? false : isChannelPrivate
           );
           const messageList = messageListRef.current;
@@ -255,7 +292,57 @@ const ChatBody = ({
           console.error('Error fetching older messages:', error);
           setHasMoreMessages(false);
         } finally {
+          loadingOlderRef.current = false;
           setLoadingOlderMessages(false);
+        }
+      }
+
+      const isNearBottom =
+        messageListRef.current.scrollTop +
+          messageListRef.current.clientHeight >=
+        messageListRef.current.scrollHeight - 10;
+
+      if (
+        isNearBottom &&
+        isViewingOlderHistory &&
+        !loadingNewerRef.current &&
+        (isUserAuthenticatedRef.current || anonymousMode)
+      ) {
+        const newestLoaded = messages[0];
+        if (newestLoaded?.ts) {
+          loadingNewerRef.current = true;
+          try {
+            const newerRes = await RCInstance.getMessages(
+              anonymousMode,
+              { oldest: newestLoaded.ts, count: 20 },
+              anonymousMode ? false : isChannelPrivate
+            );
+            const newerList = Array.isArray(newerRes?.messages)
+              ? newerRes.messages
+              : [];
+            if (newerList.length > 0) {
+              const previousScrollTop = messageListRef.current.scrollTop;
+              const merged = [...newerList, ...messages].sort(
+                (a, b) => new Date(b.ts).getTime() - new Date(a.ts).getTime()
+              );
+              setMessages(merged);
+              setMessagesOffset(merged.length);
+              requestAnimationFrame(() => {
+                if (messageListRef.current) {
+                  messageListRef.current.scrollTop = previousScrollTop;
+                }
+              });
+              if (newerList.length < 20) {
+                setIsViewingOlderHistory(false);
+              }
+            } else {
+              setIsViewingOlderHistory(false);
+            }
+          } catch (error) {
+            console.error('Error fetching newer messages:', error);
+          } finally {
+            loadingNewerRef.current = false;
+          }
         }
       }
     }
@@ -281,7 +368,10 @@ const ChatBody = ({
     hasMoreMessages,
     RCInstance,
     isChannelPrivate,
+    isViewingOlderHistory,
     loadingOlderMessages,
+    messages,
+    setIsViewingOlderHistory,
     setScrollPosition,
     setIsUserScrolledUp,
     setPopupVisible,
@@ -308,10 +398,24 @@ const ChatBody = ({
   };
 
   useEffect(() => {
-    if (messageListRef.current) {
+    if (messageListRef.current && !isViewingOlderHistory) {
       messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
     }
-  }, [messages, channelCatchUps, threadCatchUps]);
+  }, [messages, channelCatchUps, threadCatchUps, isViewingOlderHistory]);
+
+  useEffect(() => {
+    if (!highlightedMessageId) return undefined;
+    const frameId = requestAnimationFrame(() => {
+      const targetBody = document.getElementById(
+        `ec-message-body-${highlightedMessageId}`
+      );
+      const targetContainer = targetBody?.closest('.ec-message');
+      if (targetContainer) {
+        targetContainer.scrollIntoView({ behavior: 'auto', block: 'center' });
+      }
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [highlightedMessageId, messages]);
 
   useEffect(() => {
     checkOverflow();
@@ -441,10 +545,10 @@ const ChatBody = ({
         )}
       </Box>
 
-      {popupVisible && otherUserMessage && (
+      {(isViewingOlderHistory || (popupVisible && otherUserMessage)) && (
         <RecentMessageButton
           visible
-          text="New messages"
+          text={otherUserMessage ? 'New messages' : 'Jump to recent messages'}
           onClick={handlePopupClick}
         />
       )}

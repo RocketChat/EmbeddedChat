@@ -13,6 +13,9 @@ const useFetchChatData = (showRoles) => {
   const { RCInstance } = useContext(RCContext);
   const setMessages = useMessageStore((state) => state.setMessages);
   const setMessagesOffset = useMessageStore((state) => state.setMessagesOffset);
+  const setIsViewingOlderHistory = useMessageStore(
+    (state) => state.setIsViewingOlderHistory
+  );
   const setAdmins = useMemberStore((state) => state.setAdmins);
   const setMemberRoles = useMemberStore((state) => state.setMemberRoles);
   const permissionsRef = useRef(null);
@@ -166,6 +169,7 @@ const useFetchChatData = (showRoles) => {
         if (messages) {
           setMessages(messages.filter((message) => message._hidden !== true));
           setMessagesOffset(count);
+          setIsViewingOlderHistory(false);
         }
 
         if (!isUserAuthenticated) {
@@ -201,6 +205,7 @@ const useFetchChatData = (showRoles) => {
       RCInstance,
       showRoles,
       setMessages,
+      setIsViewingOlderHistory,
       setAdmins,
       setMemberRoles,
     ]

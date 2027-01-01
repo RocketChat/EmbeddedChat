@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import cloneArray from '../lib/cloneArray';
 import { upsertMessage } from '../lib/messageListHelpers';
 
+let highlightClearTimer = null;
+
 const useMessageStore = create((set, get) => ({
   messages: [],
   isMessageLoaded: false,
@@ -10,6 +12,8 @@ const useMessageStore = create((set, get) => ({
   editMessage: {},
   deletedMessage: {},
   messagesOffset: 0,
+  isViewingOlderHistory: false,
+  highlightedMessageId: null,
   quoteMessage: [],
   deleteMessageRoles: {},
   deleteOwnMessageRoles: {},
@@ -21,6 +25,25 @@ const useMessageStore = create((set, get) => ({
   threadMainMessage: null,
   headerTitle: null,
   setFilter: (filter) => set(() => ({ filtered: filter })),
+  setIsViewingOlderHistory: (isViewingOlderHistory) =>
+    set(() => ({ isViewingOlderHistory: Boolean(isViewingOlderHistory) })),
+  setHighlightedMessageId: (highlightedMessageId) =>
+    set(() => ({ highlightedMessageId })),
+  triggerHighlight: (messageId, durationMs = 2000) => {
+    if (highlightClearTimer) {
+      clearTimeout(highlightClearTimer);
+      highlightClearTimer = null;
+    }
+    set(() => ({ highlightedMessageId: messageId }));
+    if (messageId) {
+      highlightClearTimer = setTimeout(() => {
+        highlightClearTimer = null;
+        if (get().highlightedMessageId === messageId) {
+          set(() => ({ highlightedMessageId: null }));
+        }
+      }, durationMs);
+    }
+  },
   setMessages: (newMessages, append = false) =>
     set((state) => {
       const allMessages = append
@@ -41,7 +64,7 @@ const useMessageStore = create((set, get) => ({
           threadMessages: upsertMessage(state.threadMessages, message),
         }));
       }
-    } else {
+    } else if (!get().isViewingOlderHistory) {
       set((state) => ({
         messages: upsertMessage(state.messages, message),
       }));
