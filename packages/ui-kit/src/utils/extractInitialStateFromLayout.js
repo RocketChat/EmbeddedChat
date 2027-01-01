@@ -4,15 +4,25 @@ import { hasElement } from './hasElement';
 import { hasElements } from './hasElements';
 
 const isActionableElement = (element) =>
-  'actionId' in element && typeof element.actionId === 'string';
+  Boolean(
+    element &&
+      typeof element === 'object' &&
+      'actionId' in element &&
+      typeof element.actionId === 'string'
+  );
 
 const reduceInitialValuesFromLayoutBlock = (state, block) => {
+  if (!block || typeof block !== 'object') {
+    return state;
+  }
+
   if (block.accessory && isActionableElement(block.accessory)) {
     state[block.accessory.actionId] = {
       value: getInitialValue(block.accessory),
       blockId: block.blockId,
     };
   }
+
   if (hasElement(block)) {
     if (isActionableElement(block.element)) {
       state[block.element.actionId] = {
@@ -37,4 +47,6 @@ const reduceInitialValuesFromLayoutBlock = (state, block) => {
 };
 
 export const extractInitialStateFromLayout = (blocks) =>
-  blocks.reduce(reduceInitialValuesFromLayoutBlock, {});
+  Array.isArray(blocks)
+    ? blocks.reduce(reduceInitialValuesFromLayoutBlock, {})
+    : {};
