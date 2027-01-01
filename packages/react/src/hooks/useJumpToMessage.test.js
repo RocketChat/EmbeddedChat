@@ -447,4 +447,67 @@ describe('useJumpToMessage', () => {
     });
     expect(useMessageStore.getState().highlightedMessageId).toBeNull();
   });
+
+  it('clears thread jump highlight via safety timeout if scheduleHighlightClear is never called', async () => {
+    const parent = {
+      _id: 'parent-missing-reply',
+      ts: '2026-01-05T00:00:00.000Z',
+      msg: 'Parent',
+    };
+    useMessageStore.setState({
+      messages: [parent],
+      isThreadOpen: false,
+      threadMainMessage: null,
+      highlightedMessageId: null,
+    });
+    mountHarness({}, false, true);
+
+    await act(async () => {
+      await jumpFn({ _id: 'reply-deleted', tmid: 'parent-missing-reply' });
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBe(
+      'reply-deleted'
+    );
+
+    act(() => {
+      jest.advanceTimersByTime(10000);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBeNull();
+  });
+
+  it('ignores surrounding-messages response if roomId changes mid-flight', async () => {
+    const pending = deferred();
+    const rcInstance = {
+      rid: 'ROOM_A',
+      getSurroundingMessages: jest.fn(() => pending.promise),
+    };
+    useMessageStore.setState({
+      messages: [
+        { _id: 'current-a', ts: '2026-01-05T00:00:00.000Z', msg: 'A' },
+      ],
+      isViewingOlderHistory: false,
+    });
+    mountHarness(rcInstance);
+
+    let promise;
+    await act(async () => {
+      promise = jumpFn({ _id: 'old-a' });
+    });
+
+    rcInstance.rid = 'ROOM_B';
+    await act(async () => {
+      pending.resolve({
+        success: true,
+        messages: [
+          { _id: 'old-a', ts: '2026-01-01T00:00:00.000Z', msg: 'Old' },
+        ],
+      });
+    });
+
+    expect(await promise).toBe(false);
+    expect(useMessageStore.getState().messages.map((m) => m._id)).toEqual([
+      'current-a',
+    ]);
+    expect(useMessageStore.getState().isViewingOlderHistory).toBe(false);
+  });
 });

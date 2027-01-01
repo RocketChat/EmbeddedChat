@@ -51,6 +51,10 @@ export const useJumpToMessage = () => {
     };
   }, []);
 
+  useEffect(() => {
+    jumpRequestIdRef.current += 1;
+  }, [RCInstance?.rid]);
+
   const findMessageElement = useCallback((msgId) => {
     const childElement = document.getElementById(`ec-message-body-${msgId}`);
     return childElement ? childElement.closest('.ec-message') : null;
@@ -74,6 +78,7 @@ export const useJumpToMessage = () => {
 
       jumpRequestIdRef.current += 1;
       const requestId = jumpRequestIdRef.current;
+      const targetRoomId = RCInstance?.rid;
 
       const threadId = typeof target === 'object' ? target?.tmid : null;
       const canOpenThread = Boolean(
@@ -101,7 +106,8 @@ export const useJumpToMessage = () => {
             );
             if (
               !isMountedRef.current ||
-              requestId !== jumpRequestIdRef.current
+              requestId !== jumpRequestIdRef.current ||
+              RCInstance?.rid !== targetRoomId
             ) {
               return false;
             }
@@ -143,7 +149,7 @@ export const useJumpToMessage = () => {
 
         setShowSidebar(false);
         openThread(parentMessage);
-        triggerHighlight(msgId, 0);
+        triggerHighlight(msgId, 10000);
         return true;
       }
 
@@ -185,7 +191,11 @@ export const useJumpToMessage = () => {
           isChannelPrivate
         );
 
-        if (!isMountedRef.current || requestId !== jumpRequestIdRef.current) {
+        if (
+          !isMountedRef.current ||
+          requestId !== jumpRequestIdRef.current ||
+          RCInstance?.rid !== targetRoomId
+        ) {
           return false;
         }
 

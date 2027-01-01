@@ -436,17 +436,11 @@ const ChatBody = ({
     if (
       messageListRef.current &&
       !isViewingOlderHistory &&
-      !highlightedMessageId
+      !useMessageStore.getState().highlightedMessageId
     ) {
       messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
     }
-  }, [
-    messages,
-    channelCatchUps,
-    threadCatchUps,
-    isViewingOlderHistory,
-    highlightedMessageId,
-  ]);
+  }, [messages, channelCatchUps, threadCatchUps, isViewingOlderHistory]);
 
   useEffect(() => {
     if (isViewingOlderHistory) {
