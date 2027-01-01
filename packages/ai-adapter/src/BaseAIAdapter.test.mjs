@@ -83,6 +83,16 @@ describe("BaseAIAdapter.getSuggestions (#1635)", () => {
     assert.deepEqual(result, ["Sure", "Ready", "Thanks"]);
   });
 
+  it("strips non-minus bullets before numbers while keeping negative numbers", async () => {
+    const adapter = new StubAIAdapter({
+      text: "",
+      suggestions: ["•3.5 hours", "*5 items", "-3.5 hours"],
+    });
+
+    const result = await adapter.getSuggestions([]);
+    assert.deepEqual(result, ["3.5 hours", "5 items", "-3.5 hours"]);
+  });
+
   it("strips participant prefixes while preserving colons in times and URLs", async () => {
     const adapter = new StubAIAdapter({
       text: "",

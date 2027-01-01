@@ -115,7 +115,7 @@ export abstract class BaseAIAdapter implements IAIAdapter {
     const cleanSuggestion = (suggestion: string): string => {
       const result = suggestion
         .trim()
-        .replace(/^(?:[-*•](?!\.?\d)|\d+(?:\)|\.(?!\d)))\s*/, "")
+        .replace(/^(?:[*•]|-(?!\.?\d)|\d+(?:\)|\.(?!\d)))\s*/, "")
         .replace(/^["'`]|["'`]$/g, "");
 
       // Only strip a single confidently identifiable role or participant prefix,
