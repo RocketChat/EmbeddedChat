@@ -143,7 +143,7 @@ export const useJumpToMessage = () => {
 
         setShowSidebar(false);
         openThread(parentMessage);
-        triggerHighlight(msgId, HIGHLIGHT_DURATION_MS);
+        triggerHighlight(msgId, 0);
         return true;
       }
 

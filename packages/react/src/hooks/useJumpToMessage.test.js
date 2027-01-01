@@ -414,4 +414,37 @@ describe('useJumpToMessage', () => {
     });
     expect(useMessageStore.getState().highlightedMessageId).toBeNull();
   });
+
+  it('keeps thread jump highlight active until scheduleHighlightClear is triggered after render', async () => {
+    const parent = {
+      _id: 'parent-slow',
+      ts: '2026-01-05T00:00:00.000Z',
+      msg: 'Parent',
+    };
+    useMessageStore.setState({
+      messages: [parent],
+      isThreadOpen: false,
+      threadMainMessage: null,
+      highlightedMessageId: null,
+    });
+    mountHarness({}, false, true);
+
+    await act(async () => {
+      await jumpFn({ _id: 'reply-slow', tmid: 'parent-slow' });
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBe('reply-slow');
+
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBe('reply-slow');
+
+    act(() => {
+      useMessageStore.getState().scheduleHighlightClear('reply-slow', 2000);
+    });
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(useMessageStore.getState().highlightedMessageId).toBeNull();
+  });
 });

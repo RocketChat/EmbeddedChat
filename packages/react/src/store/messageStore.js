@@ -30,6 +30,20 @@ const useMessageStore = create((set, get) => ({
     set(() => ({ isViewingOlderHistory: Boolean(isViewingOlderHistory) })),
   setHighlightedMessageId: (highlightedMessageId) =>
     set(() => ({ highlightedMessageId })),
+  scheduleHighlightClear: (messageId, durationMs = 2000) => {
+    if (highlightClearTimer) {
+      clearTimeout(highlightClearTimer);
+      highlightClearTimer = null;
+    }
+    if (messageId) {
+      highlightClearTimer = setTimeout(() => {
+        highlightClearTimer = null;
+        if (get().highlightedMessageId === messageId) {
+          set(() => ({ highlightedMessageId: null }));
+        }
+      }, durationMs);
+    }
+  },
   triggerHighlight: (messageId, durationMs = 2000) => {
     if (highlightClearTimer) {
       clearTimeout(highlightClearTimer);
@@ -39,7 +53,7 @@ const useMessageStore = create((set, get) => ({
       highlightedMessageId: messageId,
       highlightSeq: messageId ? state.highlightSeq + 1 : state.highlightSeq,
     }));
-    if (messageId) {
+    if (messageId && durationMs > 0) {
       highlightClearTimer = setTimeout(() => {
         highlightClearTimer = null;
         if (get().highlightedMessageId === messageId) {

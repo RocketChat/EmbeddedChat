@@ -83,8 +83,12 @@ const ChatBody = ({
   );
   const highlightSeq = useMessageStore((state) => state.highlightSeq);
   const triggerHighlight = useMessageStore((state) => state.triggerHighlight);
+  const scheduleHighlightClear = useMessageStore(
+    (state) => state.scheduleHighlightClear
+  );
   const loadingOlderRef = useRef(false);
   const loadingNewerRef = useRef(false);
+  const lastScrolledSeqRef = useRef(0);
 
   const [isThreadOpen, threadMainMessage] = useMessageStore((state) => [
     state.isThreadOpen,
@@ -156,7 +160,11 @@ const ChatBody = ({
         return;
       }
       if (message.u.username !== username) {
-        const isScrolledUp = messageListRef?.current?.scrollTop !== 0;
+        const listEl = messageListRef?.current;
+        const isScrolledUp = Boolean(
+          listEl &&
+            listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 10
+        );
         if (isScrolledUp && !('pinned' in message) && !('starred' in message)) {
           setOtherUserMessage(true);
           // Track the first unread message (only set if not already tracking)
@@ -236,7 +244,9 @@ const ChatBody = ({
     triggerHighlight(null);
     if (isViewingOlderHistory) {
       await getMessagesAndRoles(anonymousMode);
-      setIsViewingOlderHistory(false);
+      if (useMessageStore.getState().isViewingOlderHistory) {
+        return;
+      }
       setHasMoreMessages(true);
     }
     // Set the unread divider to show above the first unread message
@@ -423,10 +433,20 @@ const ChatBody = ({
   };
 
   useEffect(() => {
-    if (messageListRef.current && !isViewingOlderHistory) {
+    if (
+      messageListRef.current &&
+      !isViewingOlderHistory &&
+      !highlightedMessageId
+    ) {
       messageListRef.current.scrollTop = messageListRef.current.scrollHeight;
     }
-  }, [messages, channelCatchUps, threadCatchUps, isViewingOlderHistory]);
+  }, [
+    messages,
+    channelCatchUps,
+    threadCatchUps,
+    isViewingOlderHistory,
+    highlightedMessageId,
+  ]);
 
   useEffect(() => {
     if (isViewingOlderHistory) {
@@ -435,14 +455,18 @@ const ChatBody = ({
   }, [isViewingOlderHistory]);
 
   useEffect(() => {
-    if (!highlightedMessageId) return undefined;
+    if (!highlightedMessageId || lastScrolledSeqRef.current === highlightSeq) {
+      return undefined;
+    }
     const frameId = requestAnimationFrame(() => {
       const targetBody = document.getElementById(
         `ec-message-body-${highlightedMessageId}`
       );
       const targetContainer = targetBody?.closest('.ec-message');
       if (targetContainer) {
+        lastScrolledSeqRef.current = highlightSeq;
         targetContainer.scrollIntoView({ behavior: 'auto', block: 'center' });
+        scheduleHighlightClear(highlightedMessageId, 2000);
       }
     });
     return () => cancelAnimationFrame(frameId);
@@ -452,6 +476,7 @@ const ChatBody = ({
     messages,
     threadMessages,
     isThreadOpen,
+    scheduleHighlightClear,
   ]);
 
   useEffect(() => {

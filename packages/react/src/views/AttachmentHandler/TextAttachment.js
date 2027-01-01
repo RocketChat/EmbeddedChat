@@ -389,40 +389,44 @@ const FileAttachment = ({
                         size="1.2em"
                       />
                       <Box>@{nestedAttachment?.author_name}</Box>
-                      {getTimeString(nestedAttachment?.ts) && (
-                        <Box
-                          role={
+                      {getTimeString(nestedAttachment?.ts) &&
+                        (() => {
+                          const nestedTsHasTarget = Boolean(
                             getMessageIdFromLink(
                               nestedAttachment?.title_link ||
                                 nestedAttachment?.message_link
                             )
-                              ? 'button'
-                              : undefined
-                          }
-                          tabIndex={
-                            getMessageIdFromLink(
-                              nestedAttachment?.title_link ||
-                                nestedAttachment?.message_link
-                            )
-                              ? 0
-                              : undefined
-                          }
-                          onClick={(e) => handleQuoteClick(e, nestedAttachment)}
-                          onKeyDown={(e) =>
-                            handleQuoteKeyDown(e, nestedAttachment)
-                          }
-                          css={css`
-                            font-size: 0.75rem;
-                            color: ${theme.colors.mutedForeground};
-                            cursor: pointer;
-                            &:hover {
-                              text-decoration: underline;
-                            }
-                          `}
-                        >
-                          {getTimeString(nestedAttachment.ts)}
-                        </Box>
-                      )}
+                          );
+                          return (
+                            <Box
+                              role={nestedTsHasTarget ? 'button' : undefined}
+                              tabIndex={nestedTsHasTarget ? 0 : undefined}
+                              onClick={
+                                nestedTsHasTarget
+                                  ? (e) => handleQuoteClick(e, nestedAttachment)
+                                  : undefined
+                              }
+                              onKeyDown={
+                                nestedTsHasTarget
+                                  ? (e) =>
+                                      handleQuoteKeyDown(e, nestedAttachment)
+                                  : undefined
+                              }
+                              css={css`
+                                font-size: 0.75rem;
+                                color: ${theme.colors.mutedForeground};
+                                ${nestedTsHasTarget ? 'cursor: pointer;' : ''}
+                                &:hover {
+                                  text-decoration: ${nestedTsHasTarget
+                                    ? 'underline'
+                                    : 'none'};
+                                }
+                              `}
+                            >
+                              {getTimeString(nestedAttachment.ts)}
+                            </Box>
+                          );
+                        })()}
                     </>
                   )}
                 </Box>
