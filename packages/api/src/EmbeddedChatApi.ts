@@ -57,6 +57,8 @@ export default class EmbeddedChatApi {
         "X-User-Id": userId,
         "X-Auth-Token": authToken,
       });
+    } else {
+      this.sdk.rest.setCredentials(undefined);
     }
   }
 
@@ -97,6 +99,10 @@ export default class EmbeddedChatApi {
     if (this._authListener) {
       this.auth.removeAuthListener(this._authListener);
     }
+    // Clear the previous user's REST credentials synchronously so no
+    // request can go out as the previous account while the new auth
+    // state is still resolving.
+    this.sdk.rest.setCredentials(undefined);
     this.auth = auth;
     this._registerAuthListener();
   }

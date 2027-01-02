@@ -338,3 +338,56 @@ describe("EmbeddedChatApi channel routing (#1031)", () => {
     assert.ok(streams.length > 0);
   });
 });
+
+describe("EmbeddedChatApi auth credential clearing (#1670)", () => {
+  function createAuthApi() {
+    const credentialCalls = [];
+    const api = Object.create(EmbeddedChatApi.prototype);
+    api.sdk = {
+      rest: {
+        setCredentials: (credentials) => credentialCalls.push(credentials),
+      },
+    };
+    return { api, credentialCalls };
+  }
+
+  it("clears previous REST credentials synchronously in setAuth", () => {
+    const { api, credentialCalls } = createAuthApi();
+    const removedListeners = [];
+    const registeredListeners = [];
+    api._authListener = () => {};
+    api.auth = {
+      removeAuthListener: (listener) => removedListeners.push(listener),
+    };
+    const newAuth = {
+      onAuthChange: (listener) => registeredListeners.push(listener),
+    };
+
+    api.setAuth(newAuth);
+
+    assert.deepEqual(credentialCalls, [undefined]);
+    assert.equal(removedListeners.length, 1);
+    assert.equal(registeredListeners.length, 1);
+    assert.equal(api.auth, newAuth);
+  });
+
+  it("clears credentials for an incomplete user in _applyCredentials", () => {
+    const { api, credentialCalls } = createAuthApi();
+
+    api._applyCredentials({ userId: "user-1" });
+    api._applyCredentials({});
+    api._applyCredentials(null);
+
+    assert.deepEqual(credentialCalls, [undefined, undefined, undefined]);
+  });
+
+  it("applies credentials for a complete user in _applyCredentials", () => {
+    const { api, credentialCalls } = createAuthApi();
+
+    api._applyCredentials({ userId: "user-1", authToken: "token-1" });
+
+    assert.deepEqual(credentialCalls, [
+      { "X-User-Id": "user-1", "X-Auth-Token": "token-1" },
+    ]);
+  });
+});
