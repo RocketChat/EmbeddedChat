@@ -83,21 +83,14 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
   const [isAiAvailable, setIsAiAvailable] = useState(false);
   const [isDraftRestored, setIsDraftRestored] = useState(false);
 
-  const {
-    isUserAuthenticated,
-    canSendMsg,
-    setIsUserAuthenticated,
-    username,
-    userId,
-    name,
-  } = useUserStore((state) => ({
-    isUserAuthenticated: state.isUserAuthenticated,
-    canSendMsg: state.canSendMsg,
-    setIsUserAuthenticated: state.setIsUserAuthenticated,
-    username: state.username,
-    userId: state.userId,
-    name: state.name,
-  }));
+  const { isUserAuthenticated, canSendMsg, username, userId, name } =
+    useUserStore((state) => ({
+      isUserAuthenticated: state.isUserAuthenticated,
+      canSendMsg: state.canSendMsg,
+      username: state.username,
+      userId: state.userId,
+      name: state.name,
+    }));
 
   const { isChannelReadOnly, channelInfo, isChannelArchived } = useChannelStore(
     (state) => ({
@@ -316,9 +309,7 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     setData(file);
   };
 
-  const handleSendError = async (errorMessage) => {
-    await RCInstance.logout();
-    setIsUserAuthenticated(false);
+  const handleSendError = (errorMessage) => {
     dispatchToastMessage({
       type: 'error',
       message: errorMessage,
@@ -383,7 +374,6 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
       //     quotedMessages += `[ ](${msgLink})`;
       //   }
       // }
-
       const quoteArray = await Promise.all(
         quoteMessage.map(async (quote) => {
           const { msg, attachments, _id } = quote;
@@ -409,6 +399,21 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
 
     upsertMessage(pendingMessage, ECOptions.enableThreads);
 
+    const restoreFailedMessage = () => {
+      if (messageRef.current && !messageRef.current.value) {
+        messageRef.current.value = message;
+        setDisableButton(false);
+        saveDraftMessage(
+          ECOptions.roomId,
+          threadId,
+          userId,
+          draftHost,
+          message
+        );
+        setIsDraftRestored(true);
+      }
+    };
+
     try {
       const res = await RCInstance.sendMessage(
         {
@@ -423,6 +428,7 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
         replaceMessage(pendingMessage._id, res.message);
       } else {
         removeMessage(pendingMessage._id);
+        restoreFailedMessage();
         dispatchToastMessage({
           type: 'error',
           message: 'Failed to send message',
@@ -430,6 +436,7 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
       }
     } catch (error) {
       removeMessage(pendingMessage._id);
+      restoreFailedMessage();
       dispatchToastMessage({
         type: 'error',
         message: error?.message || 'Error sending message',
@@ -441,14 +448,24 @@ const ChatInput = ({ scrollToBottom, clearUnreadDividerRef }) => {
     messageRef.current.value = '';
     setDisableButton(true);
     const editMessageId = editMessage._id;
-    setEditMessage({});
 
-    const res = await RCInstance.updateMessage(
-      editMessageId,
-      message.replace(/\n/g, '\\n')
-    );
-    if (!res.success) {
-      handleSendError('Error editing message, login again');
+    try {
+      const res = await RCInstance.updateMessage(
+        editMessageId,
+        message.replace(/\n/g, '\\n')
+      );
+
+      if (!res?.success) {
+        throw new Error('Error editing message');
+      }
+
+      setEditMessage({});
+    } catch (error) {
+      if (messageRef.current && !messageRef.current.value) {
+        messageRef.current.value = message;
+      }
+      setDisableButton(false);
+      handleSendError(error?.message || 'Error editing message');
     }
   };
 
