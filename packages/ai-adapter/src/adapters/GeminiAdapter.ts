@@ -112,7 +112,9 @@ export class GeminiAdapter extends BaseAIAdapter {
     }
 
     const data = await res.json();
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const parts: Array<{ text?: string }> =
+      data.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.map((part) => part.text ?? "").join("");
     return { text };
   }
 
