@@ -17,10 +17,10 @@ export class Api {
     this.baseUrl = baseUrl;
   }
   getFetchConfig = (config: RequestInit) => {
-    const headers = {
-      "Content-Type": "application/json",
-      ...(config?.headers || {}),
-    };
+    const headers = new Headers(config?.headers || {});
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
     const requestInit: RequestInit = {
       ...config,
       headers,
@@ -31,15 +31,17 @@ export class Api {
     method: string = "GET",
     endpoint: string,
     data: any,
-    config: RequestInit
+    config: RequestInit = {}
   ) {
     const url = new URL(endpoint, this.baseUrl).toString();
     const response = await fetch(url, {
-      body: data ? JSON.stringify(data) : undefined,
+      ...config,
+      body:
+        data !== null && data !== undefined
+          ? JSON.stringify(data)
+          : config.body,
       method,
-      headers: {
-        ...config.headers,
-      },
+      headers: new Headers(config.headers || {}),
     });
     if (!response.ok) {
       throw new ApiError(response, "Failed Api Request for " + endpoint);
