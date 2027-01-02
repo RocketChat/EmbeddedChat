@@ -39,7 +39,7 @@ test('generates complete accessible light and dark EmbeddedChat schemes', () => 
   assert.equal(theme.radius, '0.5rem');
   assert.ok(theme.schemes.light.primary);
   assert.ok(theme.schemes.dark.primary);
-  assert.equal(report.length, 16);
+  assert.equal(report.length, 26);
   assert.ok(report.every((result) => result.passes));
 });
 
@@ -89,6 +89,35 @@ test('palette changes only update the selected mode and repair paired text', () 
   assert.equal(refined.schemes.dark.accentForeground, 'hsl(0, 0%, 0%)');
   assert.equal(refined.schemes.light.accent, original.schemes.light.accent);
   assert.ok(isValidTheme(refined));
+});
+
+test('rejects low-contrast text on editable palette surfaces in both modes', () => {
+  const theme = generateThemeFromColor('#2563eb', DefaultTheme);
+  // Keep text readable on the chat background so the metadata check still passes.
+  for (const [mode, surface, text] of [
+    ['light', '#777777', '#555555'],
+    ['dark', '#707070', '#aaaaaa'],
+  ]) {
+    for (const token of ['popover', 'muted', 'warning', 'success', 'info']) {
+      const repaired = applyThemePaletteChange(theme, {
+        mode,
+        token,
+        value: surface,
+      });
+      assert.ok(isValidTheme(repaired), `${mode} ${token} with automatic text`);
+
+      const edited = applyThemePaletteChange(repaired, {
+        mode,
+        token: `${token}Foreground`,
+        value: text,
+      });
+      assert.equal(
+        isValidTheme(edited),
+        false,
+        `${mode} ${token} with low contrast`
+      );
+    }
+  }
 });
 
 test('generated usernames and timestamps are readable on both chat backgrounds', () => {

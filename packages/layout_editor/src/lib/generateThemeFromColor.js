@@ -221,10 +221,15 @@ export const getAccessibilityReport = (theme) => {
   const pairs = [
     ['Background text', 'background', 'foreground'],
     ['Card text', 'card', 'cardForeground'],
+    ['Popover text', 'popover', 'popoverForeground'],
     ['Primary action', 'primary', 'primaryForeground'],
     ['Secondary action', 'secondary', 'secondaryForeground'],
     ['Accent action', 'accent', 'accentForeground'],
+    ['Muted text', 'muted', 'mutedForeground'],
     ['Destructive action', 'destructive', 'destructiveForeground'],
+    ['Warning text', 'warning', 'warningForeground'],
+    ['Success text', 'success', 'successForeground'],
+    ['Info text', 'info', 'infoForeground'],
     ['Username link', 'background', 'primary'],
     ['Message metadata', 'background', 'mutedForeground'],
   ];
